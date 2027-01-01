@@ -30,10 +30,16 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 button:disabled { cursor: not-allowed; opacity: 0.5; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-.shell { position: fixed; inset: 0; display: flex; flex-direction: column; }
+/*
+ * Powłoka jest przypięta do góry ekranu i ma wysokość całego okna. Sama wartość
+ * 100% nie wystarcza: zainstalowana aplikacja na iOS zgłasza okno niższe o pasek
+ * systemowy i pod dolnym menu zostaje martwy pas. 100dvh to tam pełny ekran.
+ */
+.shell { position: fixed; top: 0; left: 0; right: 0; height: 100%; height: max(100%, 100dvh); display: flex; flex-direction: column; }
 .wrap { width: 100%; max-width: 1080px; margin: 0 auto; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; }
-.columns { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; display: flex; flex-direction: column; }
+/* Kolumny wypełniają co najmniej całe pole przewijania, żeby dziedziniec mógł się do niego dopasować. */
+.columns { flex: 1 0 auto; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; }
 .notices { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .notices:empty { display: none; }
 .hub { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -194,4 +200,36 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 }
 @media (prefers-reduced-motion: reduce) {
   .bar-fill { transition: none; }
+}
+
+/* Musi stać po regułach bazowych kafli i kolumn, żeby je nadpisać. */
+@media (max-width: 899px) {
+  /*
+   * Telefon: dziedziniec dopasowuje się do wolnej wysokości, a kafle kurczą się
+   * do minimum, zanim cokolwiek zacznie się przewijać. Dzięki temu ekran
+   * z kaflami stoi w miejscu, dopóki nie dojdą dodatkowe komunikaty.
+   */
+  .columns { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .notices, .place { flex: 0 0 auto; }
+  .hub { flex: 1 1 auto; }
+  .goal { padding: 12px 14px; gap: 6px; }
+  .tiles { flex: 1 1 auto; max-height: 400px; grid-template-rows: repeat(2, minmax(94px, 1fr)) auto; }
+  .tile { min-height: 0; padding: 10px 12px; gap: 4px; }
+  .tile-wide { min-height: 56px; }
+  .tile-text .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /*
+   * Gdy na dziedzińcu robi się ciasno (mały telefon albo doszedł komunikat),
+   * kafle przechodzą w układ poziomy: ikona obok nazwy. Pole kafli ma wtedy
+   * własną, niezależną od treści wysokość, więc da się o nią zapytać.
+   * 208 px to dwa rzędy po 64 px, odstępy i Kronika; 267 px to granica, poniżej
+   * której układ pionowy (94 px na rząd) już się nie mieści.
+   */
+  @supports (container-type: size) {
+    .tiles { container: tiles / size; min-height: 208px; grid-template-rows: repeat(2, minmax(64px, 1fr)) auto; }
+    @container tiles (max-height: 267px) {
+      .tile:not(.tile-wide) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+      .tile-text { min-width: 0; }
+    }
+  }
 }

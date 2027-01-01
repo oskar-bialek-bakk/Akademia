@@ -27,10 +27,13 @@ export function App() {
       <Header s={s} onEndDay={() => act((x) => G.endDay(x, rng))} />
       <main class="scroll" ref={mainRef}>
         <div class="wrap columns">
-          {/* Na telefonie pasek akcji z echem jest na Dziedzińcu schowany, więc tam wynik pokazuje baner. */}
+          {/*
+            Na telefonie pasek akcji z echem jest na Dziedzińcu schowany, więc tam wynik pokazuje baner.
+            Gdy czekają zbiory do odebrania, wystarcza ich komunikat: dwa naraz spychałyby kafle poza ekran.
+          */}
           <Notices
             s={s}
-            banner={!bar ? 'always' : home ? 'narrow' : 'never'}
+            banner={!bar ? 'always' : home && !s.pending ? 'narrow' : 'never'}
             act={act}
             saved={saved}
             lostSave={lostSave}

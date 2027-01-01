@@ -72,7 +72,9 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .top { flex: none; border-bottom: 1px solid var(--line); background: radial-gradient(120% 150% at 50% -60%, rgba(230, 180, 80, 0.2), rgba(18, 16, 28, 0) 62%); }
 /* Stały pasek z nazwą gry: odsuwa przyciski od paska systemowego telefonu. */
 .brand { padding: calc(var(--safe-top) + 8px) 16px 8px; border-bottom: 1px solid var(--line); }
-.brand-title { font: 600 16px/1.2 var(--serif); letter-spacing: 0.01em; }
+.brand-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.brand-title { font: 600 16px/1.2 var(--serif); letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-house { flex: none; font-size: 13px; font-weight: 600; color: var(--gold); }
 .top-inner { padding: 8px 16px 10px; }
 .top-inner-rows { display: flex; flex-direction: column; gap: 8px; }
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -198,6 +200,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .tabs-row { max-width: 560px; margin: 0 auto; display: flex; }
 .tab { flex: 1; min-width: 0; height: 54px; border: none; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 500; }
 .tab.is-on { color: var(--gold); box-shadow: inset 0 2px 0 var(--gold); }
+.tabs.is-locked { opacity: 0.4; }
+.house-perks { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 
 @media (min-width: 900px) {
   .stats { padding-bottom: max(6px, var(--safe-bottom)); }

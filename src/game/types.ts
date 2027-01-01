@@ -2,6 +2,7 @@ export type Tab = 'home' | 'spells' | 'duels' | 'tavern' | 'workshop' | 'chronic
 export type StatKey = 'w' | 'wo' | 'h';
 export type GearKey = 'wand' | 'robe' | 'amulet' | 'hat';
 export type AssetKey = 'sowa' | 'grzadka' | 'kociol' | 'szklarnia';
+export type HouseKey = 'puchacz' | 'salamandra' | 'jez' | 'wydra';
 
 /** Starszy rocznik z karczmy, z którym można się jeszcze policzyć w Pojedynkach. */
 export interface Grudge {
@@ -29,6 +30,10 @@ export interface Rival {
 }
 
 export interface GameState {
+  /** Dom wybrany na ten semestr; null, dopóki gracz nie wybierze. */
+  house: HouseKey | null;
+  /** Ile korepetycji kupiono w tym semestrze (każda kolejna jest droższa). */
+  lessons: number;
   /** Numer semestru, liczony od 1. */
   sem: number;
   /** Najlepsza renoma z zakończonych semestrów. */

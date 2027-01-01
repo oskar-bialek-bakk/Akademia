@@ -1,4 +1,4 @@
-import { ASSETS, DUELS, DUEL_COST, ELIXIRS, GEAR, PROTECTED_BELOW, SPELLS } from './data';
+import { ASSETS, DUELS, ELIXIRS, GEAR, HOUSES, PROTECTED_BELOW, SPELLS, STAT_NAMES } from './data';
 import {
   assetIncome,
   assetLimit,
@@ -9,14 +9,20 @@ import {
   canBuyAsset,
   canBuyGear,
   canDrink,
+  canTrain,
+  coinMult,
   duelChance,
-  duelGain,
+  duelCost,
+  duelGainText,
+  duelGains,
   duelReach,
+  houseOf,
+  lessonCost,
+  lessonGain,
   elixirMana,
   elixirPrice,
   fullCost,
   herbsCost,
-  mult,
   nextSlot,
   owned,
   payoutsLeft,
@@ -27,7 +33,7 @@ import {
   teaches,
   tierSem,
 } from './engine';
-import type { GameState } from './types';
+import type { GameState, StatKey } from './types';
 
 /** Wszystko, co interfejs wylicza ze stanu gry. Czyste funkcje, bez DOM. */
 
@@ -51,7 +57,7 @@ export interface PickRow {
 
 export function spellRows(s: GameState): PickRow[] {
   const p = power(s);
-  const m = mult(s);
+  const m = coinMult(s);
   return SPELLS.map((d, i) => {
     const chance = spellChance(p, d.diff);
     const tone = toneOf(chance);
@@ -84,13 +90,13 @@ function duelRow(s: GameState, id: number, name: string, opp: number, extra?: st
     name,
     chance,
     tone,
-    meta: `${DUEL_WORD[tone]} · moc ${opp} · ${DUEL_COST} many`,
+    meta: `${DUEL_WORD[tone]} · moc ${opp} · ${duelCost(s)} many`,
     note:
       extra ??
       (chance === 0
         ? `Brakuje ${Math.max(1, duelReach(opp) - p)} mocy`
         : teaches(p, opp)
-          ? `Wiedza, Wola i Hart po +${duelGain(opp, mult(s))}`
+          ? duelGainText(duelGains(s, opp))
           : 'Za słaby, niczego nie uczy'),
     selected: s.selD === id,
   };
@@ -125,7 +131,7 @@ export function actionBar(s: GameState, kind: 'spell' | 'duel'): ActionBar {
     s.selD === -1 ? (s.grudge ? { name: s.grudge.name, power: s.grudge.power } : null) : s.selD === null ? null : DUELS[s.selD];
   const noPick = isDuel && !opp;
   const chance = isDuel ? (opp ? duelChance(p, opp.power) : 0) : spellChance(p, spell.diff);
-  const cost = isDuel ? DUEL_COST : spell.cost;
+  const cost = isDuel ? duelCost(s) : spell.cost;
   const bad = !!s.last && !s.last.ok;
   // Powód, dla którego przycisk jest wyłączony, ma pierwszeństwo przed wynikiem
   // poprzedniej akcji: inaczej gracz widzi stary komunikat i martwy przycisk.
@@ -282,3 +288,18 @@ export function slots(s: GameState) {
 }
 
 export const bribeText = (s: GameState) => `Przekup woźnego (${bribeCost(s)} duk.)`;
+
+/** Korepetycje: po jednej pozycji na statystykę. */
+export const lessonRows = (s: GameState) =>
+  (['w', 'wo', 'h'] as StatKey[]).map((key) => ({
+    key,
+    name: STAT_NAMES[key],
+    info: `${s[key]} → ${s[key] + lessonGain(s, key)} (+${lessonGain(s, key)})`,
+    price: `${lessonCost(s, key)} duk.`,
+    disabled: !canTrain(s, key),
+  }));
+
+export const houseCards = () =>
+  HOUSES.map((h) => ({ key: h.key, name: h.name, motto: h.motto, stats: h.statsText, perk: h.perkText }));
+
+export const houseName = (s: GameState) => houseOf(s)?.name ?? '';

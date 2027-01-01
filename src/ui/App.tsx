@@ -4,7 +4,7 @@ import * as G from '../game/engine';
 import type { GameState, Tab } from '../game/types';
 import * as V from '../game/view';
 import { Icon, type IconName } from './icons';
-import { Chronicle, Duels, Spells, Tavern, Workshop } from './screens';
+import { Chronicle, Duels, HousePicker, Spells, Tavern, Workshop } from './screens';
 import { useGame } from './useGame';
 
 const rng = Math.random;
@@ -15,7 +15,9 @@ export function App() {
   const home = s.tab === 'home';
   // Na szerokim ekranie dziedziniec stoi obok, więc zamiast niego pokazujemy zaklęcia.
   const loc: Exclude<Tab, 'home'> = s.tab === 'home' ? 'spells' : s.tab;
-  const bar = loc === 'spells' ? V.actionBar(s, 'spell') : loc === 'duels' ? V.actionBar(s, 'duel') : null;
+  // Dom wybiera się na początku semestru, zanim cokolwiek da się zrobić.
+  const picking = !s.house && !s.over;
+  const bar = picking ? null : loc === 'spells' ? V.actionBar(s, 'spell') : loc === 'duels' ? V.actionBar(s, 'duel') : null;
   const go = (tab: Tab) => act((x) => G.go(x, tab));
 
   useEffect(() => {
@@ -24,7 +26,7 @@ export function App() {
 
   return (
     <div class="shell">
-      <Header s={s} onEndDay={() => act((x) => G.endDay(x, rng))} />
+      <Header s={s} locked={picking} onEndDay={() => act((x) => G.endDay(x, rng))} />
       <main class="scroll" ref={mainRef}>
         <div class="wrap columns">
           {/*
@@ -33,22 +35,30 @@ export function App() {
           */}
           <Notices
             s={s}
-            banner={!bar ? 'always' : home && !s.pending ? 'narrow' : 'never'}
+            banner={picking ? 'never' : !bar ? 'always' : home && !s.pending ? 'narrow' : 'never'}
             act={act}
             saved={saved}
             lostSave={lostSave}
             onDismissLostSave={dismissLostSave}
           />
-          <div class={`hub ${home ? '' : 'hide-narrow'}`}>
-            <Hub s={s} go={go} />
-          </div>
-          <div class={`place ${home ? 'hide-narrow' : ''}`}>
-            {loc === 'spells' && <Spells s={s} act={act} />}
-            {loc === 'duels' && <Duels s={s} act={act} />}
-            {loc === 'tavern' && <Tavern s={s} act={act} />}
-            {loc === 'workshop' && <Workshop s={s} act={act} />}
-            {loc === 'chronicle' && <Chronicle s={s} replace={replace} reset={reset} saved={saved} />}
-          </div>
+          {picking ? (
+            <div class="place">
+              <HousePicker s={s} act={act} />
+            </div>
+          ) : (
+            <>
+              <div class={`hub ${home ? '' : 'hide-narrow'}`}>
+                <Hub s={s} go={go} />
+              </div>
+              <div class={`place ${home ? 'hide-narrow' : ''}`}>
+                {loc === 'spells' && <Spells s={s} act={act} />}
+                {loc === 'duels' && <Duels s={s} act={act} />}
+                {loc === 'tavern' && <Tavern s={s} act={act} />}
+                {loc === 'workshop' && <Workshop s={s} act={act} />}
+                {loc === 'chronicle' && <Chronicle s={s} replace={replace} reset={reset} saved={saved} />}
+              </div>
+            </>
+          )}
         </div>
       </main>
       {bar && (
@@ -72,7 +82,7 @@ export function App() {
         </div>
       )}
       <StatsStrip s={s} />
-      <nav class="tabs hide-wide" aria-label="Szybkie przejścia">
+      <nav class={`tabs hide-wide ${picking ? 'is-locked' : ''}`} aria-label="Szybkie przejścia" inert={picking}>
         <div class="tabs-row">
           <TabButton tab="home" icon="home" label="Dziedziniec" current={s.tab} go={go} />
           <TabButton tab="spells" icon="spells" label="Zaklęcia" current={s.tab} go={go} />
@@ -85,13 +95,15 @@ export function App() {
   );
 }
 
-function Header({ s, onEndDay }: { s: GameState; onEndDay: () => void }) {
+function Header({ s, locked, onEndDay }: { s: GameState; locked: boolean; onEndDay: () => void }) {
+  const house = V.houseName(s);
   return (
     <header class="top">
       {/* Stały pasek z nazwą gry. W zainstalowanej aplikacji odsuwa przyciski od paska systemowego. */}
       <div class="brand">
-        <div class="wrap">
+        <div class="wrap brand-row">
           <h1 class="brand-title">Akademia pod Krzywą Wieżą</h1>
+          {house && <span class="brand-house">{house}</span>}
         </div>
       </div>
       <div class="top-inner">
@@ -100,7 +112,7 @@ function Header({ s, onEndDay }: { s: GameState; onEndDay: () => void }) {
             <span class="overline">
               Dzień {s.day} z {DAYS} · semestr {s.sem}
             </span>
-            <button class="btn-outline" disabled={s.over} onClick={onEndDay}>
+            <button class="btn-outline" disabled={s.over || locked} onClick={onEndDay}>
               Zakończ dzień
             </button>
           </div>
@@ -176,7 +188,7 @@ function Notices({
             Kończysz semestr z renomą {s.renoma} na {pl}. miejscu w roczniku.
           </p>
           <p class="soft">
-            Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +5% dukatów i nauki.
+            Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +3% dukatów i nauki.
             Statystyki, sprzęt i dukaty przepadają.
           </p>
           <button class="btn-gold btn-tall" onClick={() => act(G.newSemester)}>

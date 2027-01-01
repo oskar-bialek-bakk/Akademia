@@ -1,6 +1,6 @@
-import { ASSETS, DUELS, GEAR, SPELLS } from './data';
+import { ASSETS, DUELS, GEAR, HOUSES, SPELLS } from './data';
 import { fresh } from './engine';
-import type { GameState, Grudge, LogEntry, Notice, Rival, Tab } from './types';
+import type { GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Tab } from './types';
 
 /**
  * Zapis gry. Stan trzymamy w localStorage jako JSON z numerem wersji; ten sam
@@ -12,7 +12,7 @@ import type { GameState, Grudge, LogEntry, Notice, Rival, Tab } from './types';
 export const SAVE_KEY = 'akademia.save';
 /** Tu odkładamy zapis, którego nie udało się odczytać, zanim nadpisze go nowa gra. */
 export const BACKUP_KEY = 'akademia.save.bak';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const CODE_PREFIX = 'AKD1.';
 
 interface SaveFile {
@@ -49,6 +49,8 @@ export function sanitize(raw: unknown): GameState | null {
   const base = fresh(sem, int(raw.best, 0, 0, BIG), int(raw.seals, 0, 0, 100000));
   const s: GameState = { ...base };
 
+  s.house = HOUSES.some((h) => h.key === raw.house) ? (raw.house as HouseKey) : null;
+  s.lessons = int(raw.lessons, 0, 0, 100000);
   s.earned = int(raw.earned, 0, 0, 100000);
   s.day = int(raw.day, 1, 1, 100000);
   s.mana = int(raw.mana, 100, 0, 100);
@@ -99,9 +101,38 @@ export function sanitize(raw: unknown): GameState | null {
   return s;
 }
 
-/** Tu trafią przekształcenia starszych wersji zapisu, gdy format się zmieni. */
+/** Drabinki z wersji 1 zapisu. Potrzebne tylko po to, żeby przenieść wybór na nową numerację. */
+const V1_SPELLS = [
+  'Iskierka na knot', 'Podgrzanie herbaty', 'Niewidzialna ściąga', 'Otwarcie spiżarni', 'Lewitacja kota woźnego',
+  'Mgła na korytarzu', 'Podmiana eliksiru', 'Wypad do Ksiąg Zakazanych', 'Ożywienie zbroi w holu',
+  'Przywołanie chochlika', 'Pojedynek z prefektem', 'Rytuał na dachu wieży', 'Zamiana rektora w ropuchę',
+  'Kradzież księżycowego blasku', 'Rozmowa z duchem założyciela', 'Przestawienie Krzywej Wieży',
+];
+const V1_DUELS = [
+  'Kukła treningowa', 'Pierwszak z ławki obok', 'Kujon z biblioteki', 'Pałkarz drużyny mioteł',
+  'Drugoroczny zawadiaka', 'Prymuska z trzeciego roku', 'Asystent alchemika', 'Prefekt nocnej warty',
+  'Mistrz klubu pojedynków', 'Czeladnik zaklinacza', 'Opiekun roku', 'Widmo dawnego rektora',
+  'Dziekan we własnej osobie',
+];
+
+function remap(index: unknown, oldNames: string[], current: { name: string }[]): unknown {
+  if (typeof index !== 'number' || index < 0) return index;
+  const at = current.findIndex((x) => x.name === oldNames[index]);
+  return at >= 0 ? at : 0;
+}
+
+/**
+ * Przekształca starsze wersje zapisu do bieżącej.
+ * 1 -> 2: drabinki zaklęć i pojedynków dostały nowe szczeble, więc zapamiętany
+ * wybór (numer pozycji) trzeba przenieść na tę samą pozycję po nazwie. Dom
+ * i licznik korepetycji uzupełnia sanitize.
+ */
 function migrate(file: SaveFile): unknown {
-  return file.state;
+  let state = file.state;
+  if (file.v === 1 && isObj(state)) {
+    state = { ...state, sel: remap(state.sel, V1_SPELLS, SPELLS), selD: remap(state.selD, V1_DUELS, DUELS) };
+  }
+  return state;
 }
 
 export function serialize(state: GameState, now = new Date()): string {

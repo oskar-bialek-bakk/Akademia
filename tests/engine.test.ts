@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DUELS, DUEL_COST, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
-import { actionBar, assetRows } from '../src/game/view';
+import { actionBar, assetRows, slots } from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
 const always = (x: number) => () => x;
@@ -163,6 +163,24 @@ describe('pracownia', () => {
   it('limit miejsc rośnie z Wiedzą i Hartem', () => {
     expect(G.assetLimit(G.fresh())).toBe(5);
     expect(G.assetLimit({ ...G.fresh(), w: 60, h: 40 })).toBe(12);
+  });
+
+  it('do kolejnego miejsca brakuje tylu punktów, ile dzieli sumę Wiedzy i Hartu od następnego kwadratu', () => {
+    const s = G.fresh(); // Wiedza 8 + Hart 6 = 14, limit 5, następny próg 16
+    expect(G.nextSlot(s)).toEqual({ missing: 2, pct: 71 });
+    expect(slots(s)).toMatchObject({ used: 0, limit: 5, free: 5, usedText: '0 z 5', freeText: 'wolne: 5', pct: 0 });
+    expect(slots(s).nextText).toBe('Do kolejnego miejsca brakuje 2 pkt Wiedzy lub Hartu');
+
+    const grown = { ...s, h: 8 }; // suma 16: nowe miejsce, do progu 25 brakuje 9
+    expect(G.assetLimit(grown)).toBe(6);
+    expect(G.nextSlot(grown)).toEqual({ missing: 9, pct: 0 });
+    expect(G.assetLimit({ ...grown, w: 8 + G.nextSlot(grown).missing })).toBe(7);
+  });
+
+  it('plakietka miejsc pokazuje brak wolnych, gdy limit jest wyczerpany', () => {
+    const full = { ...G.fresh(), own: { sowa: 3, grzadka: 2, kociol: 0, szklarnia: 0 } };
+    expect(slots(full)).toMatchObject({ used: 5, limit: 5, free: 0, freeText: 'brak wolnych', pct: 100 });
+    expect(assetRows({ ...full, coins: 1e6 }).every((r) => r.buyDisabled)).toBe(true);
   });
 
   it('najwyższe stopnie sprzętu czekają na kolejne semestry', () => {

@@ -95,6 +95,18 @@ export const spellGain = (diff: number, m: number) => Math.max(1, Math.round(dif
 export const teaches = (p: number, level: number) => level >= p * 0.5;
 
 export const assetLimit = (s: GameState) => 2 + Math.floor(Math.sqrt(s.w + s.h));
+
+/**
+ * Droga do kolejnego miejsca na chowańca. Limit rośnie o jeden za każdym razem,
+ * gdy suma Wiedzy i Hartu przekroczy kolejny kwadrat (16, 25, 36...).
+ */
+export function nextSlot(s: GameState): { missing: number; pct: number } {
+  const sum = s.w + s.h;
+  const k = Math.floor(Math.sqrt(sum));
+  const from = k * k;
+  const to = (k + 1) * (k + 1);
+  return { missing: to - sum, pct: Math.round(((sum - from) / (to - from)) * 100) };
+}
 export const owned = (s: GameState) => ASSETS.reduce((n, a) => n + s.own[a.key], 0);
 export const assetPrice = (s: GameState, a: AssetDef) =>
   Math.round(a.price * Math.pow(1.15, s.own[a.key]));

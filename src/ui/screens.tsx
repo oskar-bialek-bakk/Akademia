@@ -138,10 +138,8 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
         ))}
       </div>
       <h3 class="h3">Chowańce i uprawy</h3>
-      <p class="muted small">
-        Zarabiają co dzień, każda kolejna sztuka drożeje. Zwrot to cena podzielona przez dzienny dochód: im mniej dni,
-        tym lepszy zakup. {V.limitText(s)}
-      </p>
+      <p class="muted small">Zarabiają co dzień. Każda kolejna sztuka drożeje, a sprzedaż zwraca połowę ceny.</p>
+      <SlotsCard s={s} />
       <div class="grid">
         {V.assetRows(s).map((a, i) => (
           <div class="card stack">
@@ -165,6 +163,29 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
         ))}
       </div>
     </section>
+  );
+}
+
+function SlotsCard({ s }: { s: GameState }) {
+  const sl = V.slots(s);
+  return (
+    <div class="card stack slots">
+      <div class="meter">
+        <div class="meter-row">
+          <span class="strong">Miejsca: {sl.usedText}</span>
+          <span class={`pill ${sl.free ? '' : 'is-full'}`}>{sl.freeText}</span>
+        </div>
+        <div class="bar" role="progressbar" aria-label="Zajęte miejsca" aria-valuemin={0} aria-valuemax={sl.limit} aria-valuenow={sl.used}>
+          <div class={`bar-fill ${sl.free ? 'bar-gold' : 'bar-rose'}`} style={{ width: `${sl.pct}%` }} />
+        </div>
+      </div>
+      <div class="meter">
+        <span class="muted small">{sl.nextText}</span>
+        <div class="bar bar-thin">
+          <div class="bar-fill bar-mana" style={{ width: `${sl.nextPct}%` }} />
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -218,14 +218,6 @@ function Notices({
           <span>{s.last.text}</span>
         </div>
       )}
-      {s.pending > 0 && (
-        <div class="harvest">
-          <span>Chowańce i uprawy zarobiły {s.pending} dukatów.</span>
-          <button class="btn-gold" onClick={() => act(G.collect)}>
-            Odbierz
-          </button>
-        </div>
-      )}
     </div>
   );
 }

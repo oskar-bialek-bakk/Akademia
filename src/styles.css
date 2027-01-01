@@ -15,20 +15,24 @@
   --violet: #c9b8ff;
   --serif: 'Fraunces Variable', Georgia, serif;
   --sans: 'Inter Variable', system-ui, sans-serif;
+  /* Wcięcia na pasek systemowy i wskaźnik na dole ekranu w zainstalowanej aplikacji. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
-html, body, #app { height: 100%; }
+/* Strona jako całość nigdy się nie przewija ani nie „buja": przewija się tylko środek (.scroll). */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 var(--sans); -webkit-text-size-adjust: 100%; }
 p, h1, h2, h3 { margin: 0; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: not-allowed; opacity: 0.5; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-.shell { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.shell { position: fixed; inset: 0; display: flex; flex-direction: column; }
 .wrap { width: 100%; max-width: 1080px; margin: 0 auto; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; }
 .columns { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; }
 .notices { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .notices:empty { display: none; }
@@ -50,7 +54,6 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .tiny { font-size: 11px; }
 .overline { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .overline.gold { color: var(--gold); }
-.title { font: 600 24px/1.15 var(--serif); }
 .h2 { font: 600 24px/1.2 var(--serif); }
 .h3 { font: 600 19px/1.2 var(--serif); margin-top: 8px; }
 .card-name { font: 500 17px/1.2 var(--serif); }
@@ -60,8 +63,12 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .tone-locked { color: var(--muted); }
 
 /* nagłówek */
-.top { flex: none; padding: 10px 16px; border-bottom: 1px solid var(--line); background: radial-gradient(120% 150% at 50% -60%, rgba(230, 180, 80, 0.2), rgba(18, 16, 28, 0) 62%); padding-top: max(10px, env(safe-area-inset-top)); }
-.top-inner { display: flex; flex-direction: column; gap: 8px; }
+.top { flex: none; border-bottom: 1px solid var(--line); background: radial-gradient(120% 150% at 50% -60%, rgba(230, 180, 80, 0.2), rgba(18, 16, 28, 0) 62%); }
+/* Stały pasek z nazwą gry: odsuwa przyciski od paska systemowego telefonu. */
+.brand { padding: calc(var(--safe-top) + 8px) 16px 8px; border-bottom: 1px solid var(--line); }
+.brand-title { font: 600 16px/1.2 var(--serif); letter-spacing: 0.01em; }
+.top-inner { padding: 8px 16px 10px; }
+.top-inner-rows { display: flex; flex-direction: column; gap: 8px; }
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mana { display: flex; flex-direction: column; gap: 5px; }
 .mana-row { display: flex; justify-content: space-between; align-items: baseline; }
@@ -177,13 +184,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .stat-top { display: flex; align-items: center; gap: 5px; }
 .stat-value { font: 600 17px/1.1 var(--serif); }
 
-.tabs { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: var(--safe-bottom); }
 .tabs-row { max-width: 560px; margin: 0 auto; display: flex; }
 .tab { flex: 1; min-width: 0; height: 54px; border: none; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 500; }
 .tab.is-on { color: var(--gold); box-shadow: inset 0 2px 0 var(--gold); }
 
 @media (min-width: 900px) {
-  .stats { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .stats { padding-bottom: max(6px, var(--safe-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .bar-fill { transition: none; }

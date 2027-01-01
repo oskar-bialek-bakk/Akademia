@@ -101,6 +101,12 @@ export const assetPrice = (s: GameState, a: AssetDef) =>
 /** Sprzedaż zwraca połowę ceny ostatnio kupionej sztuki. */
 export const assetRefund = (s: GameState, a: AssetDef) =>
   s.own[a.key] ? Math.round(a.price * Math.pow(1.15, s.own[a.key] - 1) * 0.5) : 0;
+/** Dzienny dochód z jednej sztuki, już z mnożnikiem pieczęci. */
+export const assetIncome = (s: GameState, a: AssetDef) => Math.round(a.income * mult(s));
+/** Po ilu dniach kolejna sztuka zarobi na siebie: jej cena podzielona przez dzienny dochód. */
+export const assetPayback = (s: GameState, a: AssetDef) => assetPrice(s, a) / assetIncome(s, a);
+/** Ile wypłat z chowańców zostało w tym semestrze. Koniec ostatniego dnia już nie płaci. */
+export const payoutsLeft = (s: GameState) => (s.over ? 0 : DAYS - s.day);
 export const dailyIncome = (s: GameState) =>
   Math.round(ASSETS.reduce((sum, a) => sum + s.own[a.key] * a.income, 0) * mult(s));
 

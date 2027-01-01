@@ -1,6 +1,8 @@
 import { ASSETS, DUELS, DUEL_COST, ELIXIRS, GEAR, PROTECTED_BELOW, SPELLS } from './data';
 import {
+  assetIncome,
   assetLimit,
+  assetPayback,
   assetPrice,
   assetRefund,
   bribeCost,
@@ -16,6 +18,7 @@ import {
   herbsCost,
   mult,
   owned,
+  payoutsLeft,
   place,
   power,
   spellChance,
@@ -228,18 +231,36 @@ export const gearRows = (s: GameState) =>
     };
   });
 
-export const assetRows = (s: GameState) =>
-  ASSETS.map((a, i) => {
+const days = (n: number) => (n === 1 ? '1 dzień' : `${n} dni`);
+const decimal = (x: number) => x.toFixed(1).replace('.', ',');
+
+/**
+ * Wiersze chowańców z opłacalnością. Zwrot to cena kolejnej sztuki podzielona
+ * przez jej dzienny dochód, czyli liczba dni, po których zakup zarobi na siebie.
+ * Najniższy zwrot jest oznaczany jako najlepszy zakup przy obecnych cenach.
+ */
+export const assetRows = (s: GameState) => {
+  const paybacks = ASSETS.map((a) => assetPayback(s, a));
+  const bestPayback = Math.min(...paybacks);
+  const left = payoutsLeft(s);
+  return ASSETS.map((a, i) => {
     const has = s.own[a.key];
+    const payback = paybacks[i];
     return {
       name: a.name,
-      info: `+${Math.round(a.income * mult(s))} duk. dziennie · masz ${has}`,
+      info: `+${assetIncome(s, a)} duk. dziennie · masz ${has}`,
+      payback,
+      paybackText: `Zwrot po ${decimal(payback)} dnia · do końca semestru ${days(left)}`,
+      /** Sam dochód nie zdąży pokryć ceny przed końcem semestru. */
+      late: payback > left,
+      best: payback === bestPayback && paybacks.indexOf(bestPayback) === i,
       buyText: `Kup za ${assetPrice(s, a)}`,
       buyDisabled: !canBuyAsset(s, i),
       sellText: has ? `Sprzedaj za ${assetRefund(s, a)}` : 'Sprzedaj',
       sellDisabled: s.over || !has,
     };
   });
+};
 
 export const limitText = (s: GameState) =>
   `Miejsca: ${owned(s)} z ${assetLimit(s)}. Limit rośnie z Wiedzą i Hartem, a sprzedaż zwraca połowę ceny.`;

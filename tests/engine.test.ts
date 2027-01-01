@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DUELS, DUEL_COST, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
-import { actionBar } from '../src/game/view';
+import { actionBar, assetRows } from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
 const always = (x: number) => () => x;
@@ -132,6 +132,32 @@ describe('pracownia', () => {
     expect(sold.coins - two.coins).toBe(29);
     expect(sold.own.sowa).toBe(1);
     expect(G.sellAsset(rich, 0)).toBe(rich);
+  });
+
+  it('zwrot to cena kolejnej sztuki podzielona przez jej dzienny dochód', () => {
+    const s = G.fresh();
+    const rows = assetRows(s);
+    expect(rows.map((r) => r.payback)).toEqual([50 / 10, 160 / 30, 520 / 90, 1700 / 260]);
+    expect(rows[0].paybackText).toBe('Zwrot po 5,0 dnia · do końca semestru 19 dni');
+    expect(rows.map((r) => r.best)).toEqual([true, false, false, false]);
+    expect(rows.every((r) => !r.late)).toBe(true);
+  });
+
+  it('po zakupie cena rośnie, więc najlepszy zwrot przechodzi na inną sztukę', () => {
+    const one = G.buyAsset({ ...G.fresh(), coins: 1000 }, 0); // sowa drożeje do 57, zwrot 5,7 dnia
+    const rows = assetRows(one);
+    expect(rows[0].payback).toBeCloseTo(5.7);
+    expect(rows.map((r) => r.best)).toEqual([false, true, false, false]);
+  });
+
+  it('pieczęcie skracają zwrot, a pod koniec semestru zakup przestaje się zwracać', () => {
+    const sealed = assetRows({ ...G.fresh(), seals: 10 }); // dochód x1,5
+    expect(sealed[0].payback).toBeCloseTo(50 / 15);
+    const lateGame = assetRows({ ...G.fresh(), day: 16 }); // zostały 4 wypłaty
+    expect(lateGame[0].paybackText).toBe('Zwrot po 5,0 dnia · do końca semestru 4 dni');
+    expect(lateGame.every((r) => r.late)).toBe(true);
+    expect(assetRows({ ...G.fresh(), day: 19 })[0].paybackText).toContain('1 dzień');
+    expect(G.payoutsLeft({ ...G.fresh(), day: 20, over: true })).toBe(0);
   });
 
   it('limit miejsc rośnie z Wiedzą i Hartem', () => {

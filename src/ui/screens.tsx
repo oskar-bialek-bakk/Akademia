@@ -138,13 +138,20 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
         ))}
       </div>
       <h3 class="h3">Chowańce i uprawy</h3>
-      <p class="muted small">Zarabiają co dzień, każda kolejna sztuka drożeje. {V.limitText(s)}</p>
+      <p class="muted small">
+        Zarabiają co dzień, każda kolejna sztuka drożeje. Zwrot to cena podzielona przez dzienny dochód: im mniej dni,
+        tym lepszy zakup. {V.limitText(s)}
+      </p>
       <div class="grid">
         {V.assetRows(s).map((a, i) => (
           <div class="card stack">
             <div class="row-text">
-              <span class="card-name">{a.name}</span>
+              <span class="name-row">
+                <span class="card-name">{a.name}</span>
+                {a.best && <span class="pill">najlepszy zwrot</span>}
+              </span>
               <span class="muted small">{a.info}</span>
+              <span class={`small ${a.late ? 'rose' : 'mint'}`}>{a.paybackText}</span>
             </div>
             <div class="btn-pair is-even">
               <button class="btn-ghost" disabled={a.sellDisabled} onClick={() => act((x) => G.sellAsset(x, i))}>

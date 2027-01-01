@@ -14,8 +14,7 @@ export const SESSION_DAYS = 3;
 export const SESSION_BONUS = 1.5;
 /** Zaklęcie dnia i przeciwnik dnia dają tyle razy więcej. */
 export const EVENT_BONUS = 2;
-/** Mnożniki cen w dniu promocji w karczmie i w dniu otwartym korepetycji. */
-export const TAVERN_SALE = 0.5;
+/** Mnożnik ceny korepetycji w dniu otwartym. */
 export const TUTOR_SALE = 0.7;
 /** Nieodebrane zbiory z chowańców rosną co dzień o tyle (procent składany). */
 export const HARVEST_INTEREST = 0.05;

@@ -142,7 +142,6 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
           słabszy efekt.
         </p>
       </div>
-      <Today s={s} place="tavern" />
       <p class="card">{V.riskText(s)}</p>
       <div class="card stack">
         <div class="meter">

@@ -429,10 +429,11 @@ describe('wydarzenia dnia', () => {
     expect(duelRows(s)[7].daily).toBe(false);
   });
 
-  it('promocja w karczmie i dzień otwarty obniżają ceny', () => {
+  it('dzień otwarty obniża cenę korepetycji, a żadne wydarzenie nie rusza cen eliksirów', () => {
     expect(G.elixirPrice(ready({}), 2)).toBe(25);
-    expect(G.elixirPrice(ready({ event: { kind: 'tavern', index: 0 } }), 2)).toBe(13);
-    expect(G.elixirPrice(ready({ event: { kind: 'tavern', index: 0 } }), 0)).toBe(2);
+    for (const kind of ['spell', 'duel', 'janitor', 'tutor'] as const) {
+      expect(G.elixirPrice(ready({ event: { kind, index: 0 } }), 2)).toBe(25);
+    }
     expect(G.lessonCost(ready({}), 'w')).toBe(1800);
     expect(G.lessonCost(ready({ event: { kind: 'tutor', index: 0 } }), 'w')).toBe(1260);
   });
@@ -446,9 +447,9 @@ describe('wydarzenia dnia', () => {
   });
 
   it('ekrany pokazują tylko to, co ich dotyczy', () => {
-    const s = ready({ event: { kind: 'tavern', index: 0 } });
+    const s = ready({ event: { kind: 'tutor', index: 0 } });
     expect(today(s, 'home')).toHaveLength(1);
-    expect(today(s, 'tavern')).toHaveLength(1);
+    expect(today(s, 'workshop')).toHaveLength(1);
     expect(today(s, 'spells')).toEqual([]);
     expect(today(G.fresh())).toEqual([]);
   });
@@ -467,7 +468,7 @@ describe('wydarzenia dnia', () => {
       }
       if (e.kind === 'duel') expect(G.duelChance(p, G.duelPower(s, e.index))).toBeGreaterThan(0);
     }
-    expect([...kinds].sort()).toEqual(['duel', 'janitor', 'spell', 'tavern', 'tutor']);
+    expect([...kinds].sort()).toEqual(['duel', 'janitor', 'spell', 'tutor']);
   });
 
   it('nowy dzień losuje wydarzenie, a pierwszy dzień semestru go nie ma', () => {

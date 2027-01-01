@@ -170,6 +170,8 @@ describe('sanitize', () => {
     expect(sanitize({ day: 1, house: 'smok' })!.house).toBeNull();
     expect(sanitize({ day: 1, event: { kind: 'spell', index: 999 } })!.event).toEqual({ kind: 'spell', index: SPELLS.length - 1 });
     expect(sanitize({ day: 1, event: { kind: 'burza' } })!.event).toBeNull();
+    // promocja w karczmie została usunięta: zapis z takim wydarzeniem wczytuje się jako zwykły dzień
+    expect(sanitize({ day: 1, event: { kind: 'tavern', index: 0 } })!.event).toBeNull();
     expect(sanitize({ day: 1, track: { p: [5, 'x', 9], r: [1, 2, 3] }, prev: 'brak' })).toMatchObject({
       track: { p: [5, 0, 9], r: [1, 2, 3] },
       prev: null,

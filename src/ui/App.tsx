@@ -1,0 +1,264 @@
+import { useEffect, useRef } from 'preact/hooks';
+import { DAYS } from '../game/data';
+import * as G from '../game/engine';
+import type { GameState, Tab } from '../game/types';
+import * as V from '../game/view';
+import { Icon, type IconName } from './icons';
+import { Chronicle, Duels, Spells, Tavern, Workshop } from './screens';
+import { useGame } from './useGame';
+
+const rng = Math.random;
+
+export function App() {
+  const { state: s, act, replace, reset, saved } = useGame();
+  const mainRef = useRef<HTMLElement>(null);
+  const home = s.tab === 'home';
+  // Na szerokim ekranie dziedziniec stoi obok, więc zamiast niego pokazujemy zaklęcia.
+  const loc: Exclude<Tab, 'home'> = s.tab === 'home' ? 'spells' : s.tab;
+  const bar = loc === 'spells' ? V.actionBar(s, 'spell') : loc === 'duels' ? V.actionBar(s, 'duel') : null;
+  const go = (tab: Tab) => act((x) => G.go(x, tab));
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [s.tab]);
+
+  return (
+    <div class="shell">
+      <Header s={s} onEndDay={() => act((x) => G.endDay(x, rng))} />
+      <main class="scroll" ref={mainRef}>
+        <div class="wrap columns">
+          <Notices s={s} showBanner={!bar} act={act} saved={saved} />
+          <div class={`hub ${home ? '' : 'hide-narrow'}`}>
+            <Hub s={s} go={go} />
+          </div>
+          <div class={`place ${home ? 'hide-narrow' : ''}`}>
+            {loc === 'spells' && <Spells s={s} act={act} />}
+            {loc === 'duels' && <Duels s={s} act={act} />}
+            {loc === 'tavern' && <Tavern s={s} act={act} />}
+            {loc === 'workshop' && <Workshop s={s} act={act} />}
+            {loc === 'chronicle' && <Chronicle s={s} replace={replace} reset={reset} saved={saved} />}
+          </div>
+        </div>
+      </main>
+      {bar && (
+        <div class={`actionbar ${home ? 'hide-narrow' : ''}`}>
+          <div class="wrap actionbar-row">
+            <div class="actionbar-text">
+              <span class="actionbar-name">{bar.name}</span>
+              <span class={`actionbar-meta tone-${bar.tone}`}>{bar.meta}</span>
+              <span class={`actionbar-echo echo-${bar.echoTone}`} role="status">
+                {bar.echo}
+              </span>
+            </div>
+            <button
+              class={`btn-act ${bar.risky ? 'is-risky' : ''}`}
+              disabled={bar.disabled}
+              onClick={() => act((x) => (bar.kind === 'duel' ? G.fight(x, rng) : G.cast(x, rng)))}
+            >
+              {bar.label}
+            </button>
+          </div>
+        </div>
+      )}
+      <StatsStrip s={s} />
+      <nav class="tabs hide-wide" aria-label="Szybkie przejścia">
+        <div class="tabs-row">
+          <TabButton tab="home" icon="home" label="Dziedziniec" current={s.tab} go={go} />
+          <TabButton tab="spells" icon="spells" label="Zaklęcia" current={s.tab} go={go} />
+          <TabButton tab="duels" icon="duels" label="Pojedynki" current={s.tab} go={go} />
+          <TabButton tab="tavern" icon="tavern" label="Karczma" current={s.tab} go={go} />
+          <TabButton tab="workshop" icon="workshop" label="Pracownia" current={s.tab} go={go} />
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+function Header({ s, onEndDay }: { s: GameState; onEndDay: () => void }) {
+  return (
+    <header class="top">
+      <div class="wrap top-inner">
+        <div class="top-row">
+          <span class="overline">
+            Dzień {s.day} z {DAYS} · semestr {s.sem}
+          </span>
+          <button class="btn-outline" disabled={s.over} onClick={onEndDay}>
+            Zakończ dzień
+          </button>
+        </div>
+        <div class="mana">
+          <div class="mana-row">
+            <span class="muted small">Mana</span>
+            <span class="mana-value">{s.mana} / 100</span>
+          </div>
+          <div class="bar" role="progressbar" aria-label="Mana" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.mana}>
+            <div class="bar-fill bar-mana" style={{ width: `${s.mana}%` }} />
+          </div>
+        </div>
+        <div class="chips">
+          <Chip label="Dukaty" value={s.coins} tone="gold" />
+          <Chip label="Przesycenie" value={`${s.sat}%`} tone="rose" />
+          <Chip label="Renoma" value={s.renoma} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Chip({ label, value, tone }: { label: string; value: number | string; tone?: 'gold' | 'rose' }) {
+  return (
+    <div class="chip">
+      <span class="muted xsmall">{label}</span>
+      <span class={`chip-value ${tone ? `is-${tone}` : ''}`}>{value}</span>
+    </div>
+  );
+}
+
+function Notices({
+  s,
+  showBanner,
+  act,
+  saved,
+}: {
+  s: GameState;
+  showBanner: boolean;
+  act: (fn: (s: GameState) => GameState) => void;
+  saved: boolean;
+}) {
+  const pl = G.place(s);
+  return (
+    <div class="notices">
+      {!saved && (
+        <div class="notice is-bad" role="alert">
+          <strong class="notice-title">Zapis nie działa</strong>
+          <span>Ta przeglądarka nie pozwala zapisać gry. Skopiuj kod zapisu w Kronice, zanim zamkniesz kartę.</span>
+        </div>
+      )}
+      {s.over && (
+        <section class="panel is-gold">
+          <h2 class="panel-title gold">Koniec semestru</h2>
+          <p>
+            Kończysz semestr z renomą {s.renoma} na {pl}. miejscu w roczniku.
+          </p>
+          <p class="soft">
+            Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +5% dukatów i nauki.
+            Statystyki, sprzęt i dukaty przepadają.
+          </p>
+          <button class="btn-gold btn-tall" onClick={() => act(G.newSemester)}>
+            Zacznij nowy semestr
+          </button>
+        </section>
+      )}
+      {s.detention && (
+        <section class="panel is-bad">
+          <h2 class="panel-title">Masz szlaban</h2>
+          <p class="soft">
+            Dopóki trwa, nie rzucisz zaklęcia, nie staniesz do pojedynku i nie wejdziesz do karczmy. Odsiedź go, zapłać
+            woźnemu albo przeczekaj do jutra.
+          </p>
+          <div class="btn-pair">
+            <button class="btn-ghost" disabled={s.sparks < 2} onClick={() => act(G.serve)}>
+              Odsiedź (2 iskry)
+            </button>
+            <button class="btn-gold" disabled={s.coins < G.bribeCost(s)} onClick={() => act(G.bribe)}>
+              {V.bribeText(s)}
+            </button>
+          </div>
+        </section>
+      )}
+      {showBanner && s.last && (
+        <div class={`notice ${s.last.ok ? 'is-good' : 'is-bad'}`} role="status">
+          <strong class="notice-title">{s.last.title}</strong>
+          <span>{s.last.text}</span>
+        </div>
+      )}
+      {s.pending > 0 && (
+        <div class="harvest">
+          <span>Chowańce i uprawy zarobiły {s.pending} dukatów.</span>
+          <button class="btn-gold" onClick={() => act(G.collect)}>
+            Odbierz
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Hub({ s, go }: { s: GameState; go: (t: Tab) => void }) {
+  const goal = V.goal(s);
+  const h = V.hints(s);
+  return (
+    <>
+      <h1 class="title">Akademia pod Krzywą Wieżą</h1>
+      <section class="goal">
+        <span class="overline gold">Następny cel</span>
+        <div class="goal-row">
+          <span class="goal-name">{goal.name}</span>
+          <span class="soft small">{goal.note}</span>
+        </div>
+        <div class="bar bar-thin">
+          <div class="bar-fill bar-gold" style={{ width: `${goal.pct}%` }} />
+        </div>
+      </section>
+      <nav class="tiles" aria-label="Miejsca w akademii">
+        <Tile icon="spells" tone="gold" name="Zaklęcia" hint={h.spells} onClick={() => go('spells')} />
+        <Tile icon="duels" tone="rose" name="Pojedynki" hint={h.duels} onClick={() => go('duels')} />
+        <Tile icon="tavern" tone="cyan" name="Karczma" hint={h.tavern} onClick={() => go('tavern')} />
+        <Tile icon="workshop" tone="violet" name="Pracownia" hint={h.workshop} onClick={() => go('workshop')} />
+        <button class="tile tile-wide" onClick={() => go('chronicle')}>
+          <span class="tile-name">Kronika</span>
+          <span class="muted small">{h.chronicle}</span>
+        </button>
+      </nav>
+    </>
+  );
+}
+
+function Tile(p: { icon: IconName; tone: string; name: string; hint: string; onClick: () => void }) {
+  return (
+    <button class="tile" onClick={p.onClick}>
+      <span class={`tile-icon is-${p.tone}`}>
+        <Icon name={p.icon} size={26} />
+      </span>
+      <span class="tile-text">
+        <span class="tile-name">{p.name}</span>
+        <span class="muted small">{p.hint}</span>
+      </span>
+    </button>
+  );
+}
+
+function StatsStrip({ s }: { s: GameState }) {
+  const items: { icon: IconName; value: number; label: string; tone?: string }[] = [
+    { icon: 'power', value: G.power(s), label: 'Moc', tone: 'gold' },
+    { icon: 'w', value: s.w, label: 'Wiedza' },
+    { icon: 'wo', value: s.wo, label: 'Wola' },
+    { icon: 'h', value: s.h, label: 'Hart' },
+    { icon: 'sparks', value: s.sparks, label: 'Iskry', tone: 'cyan' },
+  ];
+  return (
+    <div class="stats">
+      <div class="stats-row">
+        {items.map((it) => (
+          <div class="stat">
+            <span class={`stat-top ${it.tone ? `is-${it.tone}` : ''}`}>
+              <Icon name={it.icon} size={16} />
+              <span class="stat-value">{it.value}</span>
+            </span>
+            <span class="muted tiny">{it.label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TabButton(p: { tab: Tab; icon: IconName; label: string; current: Tab; go: (t: Tab) => void }) {
+  const on = p.current === p.tab;
+  return (
+    <button class={`tab ${on ? 'is-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => p.go(p.tab)}>
+      <Icon name={p.icon} size={21} />
+      {p.label}
+    </button>
+  );
+}

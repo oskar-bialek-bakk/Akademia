@@ -1,0 +1,395 @@
+import {
+  ASSETS,
+  DAYS,
+  DUELS,
+  DUEL_COST,
+  ELIXIRS,
+  GEAR,
+  MANA_PER_DAY,
+  OLDER_STUDENTS,
+  PROTECTED_BELOW,
+  RIVALS,
+  SAT_DECAY,
+  SEAL_BONUS,
+  SPARKS_CAP,
+  SPARKS_PER_DAY,
+  SPELLS,
+  STAT_NAMES,
+  type AssetDef,
+} from './data';
+import type { GameState, Notice, Rng, StatKey, Tab } from './types';
+
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+
+/* ---------- stan początkowy ---------- */
+
+export function fresh(sem = 1, best = 0, seals = 0): GameState {
+  const k = 1 + 0.6 * (sem - 1);
+  return {
+    sem,
+    best,
+    seals,
+    earned: 0,
+    sel: 0,
+    selD: 0,
+    grudge: null,
+    day: 1,
+    mana: 100,
+    sparks: 4,
+    sat: 0,
+    coins: 30,
+    pending: 0,
+    w: 8,
+    wo: 7,
+    h: 6,
+    gear: { wand: 0, robe: 0, amulet: 0, hat: 0 },
+    own: { sowa: 0, grzadka: 0, kociol: 0, szklarnia: 0 },
+    renoma: 0,
+    detention: false,
+    tab: 'home',
+    risk: 12,
+    over: false,
+    last: null,
+    rivals: RIVALS.map((r) => ({ name: r.name, renoma: r.start, rate: r.rate * k })),
+    log: [
+      {
+        d: 1,
+        t:
+          sem > 1
+            ? 'Nowy semestr. Pieczęcie dziekana zostają, reszta od zera.'
+            : 'Przyjęto na pierwszy rok. Opiekun prosi nie ruszać zbroi w holu.',
+      },
+    ],
+  };
+}
+
+/* ---------- wzory ---------- */
+
+/** Trwały mnożnik dukatów i nauki z pieczęci dziekana. */
+export const mult = (s: GameState) => 1 + SEAL_BONUS * s.seals;
+
+export function power(s: GameState): number {
+  const gear = GEAR.reduce((n, g) => n + g.tiers[s.gear[g.key]].bonus, 0);
+  return Math.round((s.w + s.wo + s.h / 2) / 3 + gear);
+}
+
+/** Szansa zaklęcia w procentach: 0 poniżej 80% trudności, 100 od 115%. */
+export const spellChance = (p: number, diff: number) =>
+  clamp(Math.round(((p / diff - 0.8) / 0.35) * 100), 0, 100);
+
+/** Moc potrzebna, żeby zaklęcie w ogóle weszło w zasięg. */
+export const spellReach = (diff: number) => Math.ceil(diff * 0.802);
+
+/** Szansa pojedynku: moc gracza jest mnożona przez los z przedziału 0,75-1,25. */
+export const duelChance = (p: number, opp: number) =>
+  clamp(Math.round(((1.25 - opp / p) / 0.5) * 100), 0, 100);
+
+export const duelReach = (opp: number) => Math.ceil(opp / 1.24);
+
+/** Przyrost każdej z trzech statystyk za wygrany pojedynek. */
+export const duelGain = (opp: number, m: number) => Math.max(1, Math.round(opp * 0.02 * m));
+
+export const spellGain = (diff: number, m: number) => Math.max(1, Math.round(diff * 0.04 * m));
+
+/** Zaklęcie lub przeciwnik poniżej połowy mocy gracza niczego już nie uczy. */
+export const teaches = (p: number, level: number) => level >= p * 0.5;
+
+export const assetLimit = (s: GameState) => 2 + Math.floor(Math.sqrt(s.w + s.h));
+export const owned = (s: GameState) => ASSETS.reduce((n, a) => n + s.own[a.key], 0);
+export const assetPrice = (s: GameState, a: AssetDef) =>
+  Math.round(a.price * Math.pow(1.15, s.own[a.key]));
+/** Sprzedaż zwraca połowę ceny ostatnio kupionej sztuki. */
+export const assetRefund = (s: GameState, a: AssetDef) =>
+  s.own[a.key] ? Math.round(a.price * Math.pow(1.15, s.own[a.key] - 1) * 0.5) : 0;
+export const dailyIncome = (s: GameState) =>
+  Math.round(ASSETS.reduce((sum, a) => sum + s.own[a.key] * a.income, 0) * mult(s));
+
+/** Od którego semestru dany stopień sprzętu jest w sklepie. */
+export const tierSem = (tier: number) => (tier >= 6 ? 3 : tier >= 5 ? 2 : 1);
+
+export const bribeCost = (s: GameState) => 10 + Math.round(s.renoma * 0.6);
+export const herbsCost = (s: GameState) => 15 + Math.round(s.renoma / 20);
+export const fullCost = (s: GameState) => 60 + Math.round(s.renoma / 6);
+export const elixirPrice = (s: GameState, i: number) =>
+  Math.round(ELIXIRS[i].price * (1 + s.sat / 50));
+export const elixirMana = (s: GameState, i: number) =>
+  Math.round(ELIXIRS[i].mana * (1 - s.sat / 150));
+export const sealsFor = (renoma: number) => Math.floor(Math.sqrt(renoma / 40));
+
+export function ranking(s: GameState): { name: string; renoma: number; me: boolean }[] {
+  return s.rivals
+    .map((r) => ({ name: r.name, renoma: r.renoma, me: false }))
+    .concat([{ name: 'Ty', renoma: s.renoma, me: true }])
+    .sort((a, b) => b.renoma - a.renoma);
+}
+
+export const place = (s: GameState) => ranking(s).findIndex((r) => r.me) + 1;
+
+/* ---------- akcje: każda zwraca nowy stan, niczego nie mutuje ---------- */
+
+function put(s: GameState, patch: Partial<GameState>, entry: string | null, last: Notice | null): GameState {
+  const n: GameState = { ...s, ...patch, last };
+  if (entry) n.log = [{ d: n.day, t: entry }, ...s.log].slice(0, 10);
+  return n;
+}
+
+export const go = (s: GameState, tab: Tab): GameState => ({ ...s, tab, last: null });
+export const selectSpell = (s: GameState, i: number): GameState =>
+  i >= 0 && i < SPELLS.length ? { ...s, sel: i } : s;
+export const selectDuel = (s: GameState, i: number): GameState =>
+  (i === -1 && s.grudge) || (i >= 0 && i < DUELS.length) ? { ...s, selD: i } : s;
+
+export function cast(s: GameState, rng: Rng): GameState {
+  const d = SPELLS[s.sel];
+  const p = power(s);
+  const ch = spellChance(p, d.diff);
+  if (s.detention || s.over || s.mana < d.cost || ch === 0) return s;
+  const mana = s.mana - d.cost;
+  if (rng() * 100 >= ch) {
+    return put(s, { mana, detention: true }, `${d.name}: wpadka i szlaban.`, {
+      ok: false,
+      title: 'Wpadka',
+      text: 'Woźny Krzywonos złapał cię na gorącym uczynku.',
+    });
+  }
+  const m = mult(s);
+  const coins = Math.round((d.diff * 1.5 + rng() * d.diff) * m);
+  const ren = Math.max(1, Math.round(d.diff / 4));
+  const gain = teaches(p, d.diff) ? spellGain(d.diff, m) : 0;
+  const key = (['w', 'wo', 'h'] as StatKey[])[Math.floor(rng() * 3)];
+  const patch: Partial<GameState> = { mana, coins: s.coins + coins, renoma: s.renoma + ren };
+  if (gain) patch[key] = s[key] + gain;
+  return put(s, patch, `${d.name}: udane, +${coins} dukatów.`, {
+    ok: true,
+    title: 'Udało się',
+    text:
+      `+${coins} dukatów, +${ren} renomy` +
+      (gain ? `, ${STAT_NAMES[key]} +${gain}.` : '. Za łatwe, niczego nie uczy.'),
+  });
+}
+
+export function fight(s: GameState, rng: Rng): GameState {
+  const g = s.selD === -1 ? s.grudge : null;
+  if (s.detention || s.over || s.mana < DUEL_COST || s.selD === null || (s.selD === -1 && !g)) return s;
+  const def = g ? { name: g.name, power: g.power } : DUELS[s.selD];
+  const p = power(s);
+  if (duelChance(p, def.power) === 0) return s;
+  const patch: Partial<GameState> = { mana: s.mana - DUEL_COST };
+  // Rewanż jest jednorazowy: po walce znika, a wybór się czyści, żeby kolejne
+  // szybkie dotknięcie przycisku nie trafiło w innego przeciwnika.
+  if (g) {
+    patch.grudge = null;
+    patch.selD = null;
+  }
+  if (p * (0.75 + rng() * 0.5) < def.power) {
+    patch.sparks = Math.max(0, s.sparks - 1);
+    return put(s, patch, `Pojedynek przegrany: ${def.name}.`, {
+      ok: false,
+      title: 'Przegrana',
+      text: 'Lizanie ran kosztuje cię 1 iskrę.' + (g ? ' Rewanż przepadł.' : ''),
+    });
+  }
+  const gain = teaches(p, def.power) ? duelGain(def.power, mult(s)) : 0;
+  const ren = Math.max(1, Math.round(def.power / 10));
+  patch.w = s.w + gain;
+  patch.wo = s.wo + gain;
+  patch.h = s.h + gain;
+  patch.renoma = s.renoma + ren;
+  if (g) patch.coins = s.coins + g.stake;
+  return put(s, patch, `Pojedynek wygrany: ${def.name}.`, {
+    ok: true,
+    title: g ? 'Rewanż udany' : 'Wygrana',
+    text:
+      (g ? `+${g.stake} dukatów, ` : '') +
+      (gain ? `Wiedza, Wola i Hart +${gain}` : 'za słaby przeciwnik, niczego nie uczy') +
+      `, +${ren} renomy.`,
+  });
+}
+
+export function serve(s: GameState): GameState {
+  if (!s.detention || s.sparks < 2) return s;
+  return put(s, { sparks: s.sparks - 2, detention: false }, 'Szlaban odsiedziany przy szorowaniu kociołków.', {
+    ok: true,
+    title: 'Szlaban odsiedziany',
+    text: 'Dwie iskry poszły na szorowanie kociołków.',
+  });
+}
+
+export function bribe(s: GameState): GameState {
+  const c = bribeCost(s);
+  if (!s.detention || s.coins < c) return s;
+  return put(s, { coins: s.coins - c, detention: false }, `Woźny przyjął ${c} dukatów i nic nie widział.`, {
+    ok: true,
+    title: 'Woźny nic nie widział',
+    text: `Kosztowało to ${c} dukatów.`,
+  });
+}
+
+export function canDrink(s: GameState, i: number): boolean {
+  return !(
+    s.detention ||
+    s.over ||
+    s.sparks < 1 ||
+    s.coins < elixirPrice(s, i) ||
+    s.mana >= 100 ||
+    s.sat >= 100
+  );
+}
+
+export function drink(s: GameState, i: number, rng: Rng): GameState {
+  const e = ELIXIRS[i];
+  if (!e || !canDrink(s, i)) return s;
+  const p = power(s);
+  const patch: Partial<GameState> = {
+    sparks: s.sparks - 1,
+    coins: s.coins - elixirPrice(s, i),
+    mana: Math.min(100, s.mana + elixirMana(s, i)),
+    sat: Math.min(100, s.sat + e.sat),
+  };
+  let entry = `${e.name}: mana wraca, przesycenie rośnie.`;
+  let last: Notice = { ok: true, title: e.name, text: `Mana ${patch.mana}, przesycenie ${patch.sat}%.` };
+  if (s.renoma >= PROTECTED_BELOW && rng() * 100 < s.risk) {
+    const foe = Math.round(p * (0.6 + rng() * 0.9));
+    const nm = OLDER_STUDENTS[Math.floor(rng() * OLDER_STUDENTS.length)];
+    if (p >= foe) {
+      const r = Math.max(2, Math.round(p / 6));
+      patch.renoma = s.renoma + r;
+      patch.grudge = { name: nm, power: foe, stake: 20 + p * 3, won: true };
+      entry = `Zaczepka w karczmie wygrana: ${nm}.`;
+      last = {
+        ok: true,
+        title: 'Zaczepka wygrana',
+        text: `${nm} odchodzi z kwitkiem, +${r} renomy. W Pojedynkach możesz pójść za ciosem.`,
+      };
+    } else {
+      const loss = Math.round((patch.coins ?? 0) * 0.2);
+      patch.coins = (patch.coins ?? 0) - loss;
+      patch.grudge = { name: nm, power: foe, stake: 10 + Math.round(loss * 1.5), won: false };
+      entry = `Zaczepka w karczmie przegrana: ${nm}, -${loss} dukatów.`;
+      last = {
+        ok: false,
+        title: 'Zaczepka przegrana',
+        text: `${nm} zabiera ci ${loss} dukatów. Rewanż czeka w Pojedynkach.`,
+      };
+    }
+    if (s.selD === -1) patch.selD = null;
+  }
+  return put(s, patch, entry, last);
+}
+
+export function herbs(s: GameState): GameState {
+  const c = herbsCost(s);
+  if (s.over || s.sat === 0 || s.coins < c) return s;
+  return put(s, { coins: s.coins - c, sat: Math.max(0, s.sat - 20) }, 'Ziółka siostry Melisy: przesycenie spada.', {
+    ok: true,
+    title: 'Ziółka wypite',
+    text: 'Przesycenie spadło o 20 punktów.',
+  });
+}
+
+export function fullClean(s: GameState): GameState {
+  const c = fullCost(s);
+  if (s.over || s.sat === 0 || s.coins < c || s.sparks < 1) return s;
+  return put(s, { coins: s.coins - c, sparks: s.sparks - 1, sat: 0 }, 'Pełne oczyszczenie u siostry Melisy.', {
+    ok: true,
+    title: 'Czysto jak łza',
+    text: 'Przesycenie wróciło do zera.',
+  });
+}
+
+export function canBuyGear(s: GameState, gi: number): boolean {
+  const g = GEAR[gi];
+  const i = s.gear[g.key] + 1;
+  const next = g.tiers[i];
+  return !!next && !s.over && s.coins >= next.price && s.sem >= tierSem(i);
+}
+
+export function buyGear(s: GameState, gi: number): GameState {
+  if (!GEAR[gi] || !canBuyGear(s, gi)) return s;
+  const g = GEAR[gi];
+  const i = s.gear[g.key] + 1;
+  const next = g.tiers[i];
+  return put(s, { coins: s.coins - next.price, gear: { ...s.gear, [g.key]: i } }, `Kupiono: ${next.name}.`, {
+    ok: true,
+    title: next.name,
+    text: `Moc rośnie o ${next.bonus - g.tiers[i - 1].bonus}.`,
+  });
+}
+
+export function canBuyAsset(s: GameState, i: number): boolean {
+  return !s.over && s.coins >= assetPrice(s, ASSETS[i]) && owned(s) < assetLimit(s);
+}
+
+export function buyAsset(s: GameState, i: number): GameState {
+  const a = ASSETS[i];
+  if (!a || !canBuyAsset(s, i)) return s;
+  return put(
+    s,
+    { coins: s.coins - assetPrice(s, a), own: { ...s.own, [a.key]: s.own[a.key] + 1 } },
+    `Nowy nabytek: ${a.name}.`,
+    { ok: true, title: a.name, text: `Od jutra przynosi ${Math.round(a.income * mult(s))} dukatów dziennie.` },
+  );
+}
+
+export function sellAsset(s: GameState, i: number): GameState {
+  const a = ASSETS[i];
+  if (!a || s.over || !s.own[a.key]) return s;
+  const r = assetRefund(s, a);
+  return put(
+    s,
+    { coins: s.coins + r, own: { ...s.own, [a.key]: s.own[a.key] - 1 } },
+    `Sprzedano: ${a.name} za ${r} dukatów.`,
+    { ok: true, title: 'Sprzedano', text: `${a.name}: +${r} dukatów, miejsce zwolnione.` },
+  );
+}
+
+export function collect(s: GameState): GameState {
+  if (!s.pending) return s;
+  return put(s, { coins: s.coins + s.pending, pending: 0 }, `Odebrano ${s.pending} dukatów z chowańców i upraw.`, {
+    ok: true,
+    title: 'Zbiory odebrane',
+    text: `+${s.pending} dukatów.`,
+  });
+}
+
+export function endDay(s: GameState, rng: Rng): GameState {
+  if (s.over) return s;
+  const rivals = s.rivals.map((r) => ({
+    ...r,
+    renoma: Math.round(r.renoma + r.rate * (1 + s.day * 0.45) * (0.6 + rng() * 0.8)),
+  }));
+  if (s.day >= DAYS) {
+    return put(
+      s,
+      { over: true, detention: false, rivals, best: Math.max(s.best, s.renoma), earned: sealsFor(s.renoma) },
+      `Koniec semestru. Wynik: ${s.renoma} renomy.`,
+      null,
+    );
+  }
+  const income = dailyIncome(s);
+  return put(
+    s,
+    {
+      day: s.day + 1,
+      sparks: Math.min(SPARKS_CAP, s.sparks + SPARKS_PER_DAY),
+      mana: Math.min(100, s.mana + MANA_PER_DAY),
+      sat: Math.max(0, s.sat - SAT_DECAY),
+      pending: s.pending + income,
+      detention: false,
+      risk: 5 + Math.floor(rng() * 26),
+      rivals,
+    },
+    null,
+    {
+      ok: true,
+      title: `Dzień ${s.day + 1}`,
+      text: `+${SPARKS_PER_DAY} iskry, mana odpoczęła` + (income ? `, chowańce zarobiły ${income} dukatów.` : '.'),
+    },
+  );
+}
+
+/** Nowy semestr: zostają pieczęcie i rekord, reszta wraca do stanu początkowego. */
+export function newSemester(s: GameState): GameState {
+  if (!s.over) return s;
+  return fresh(s.sem + 1, s.best, s.seals + s.earned);
+}

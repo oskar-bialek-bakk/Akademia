@@ -1,0 +1,282 @@
+import { useState } from 'preact/hooks';
+import * as G from '../game/engine';
+import { exportCode, importCode } from '../game/save';
+import type { GameState } from '../game/types';
+import * as V from '../game/view';
+
+type Act = (fn: (s: GameState) => GameState) => void;
+const rng = Math.random;
+
+function PickCard({ row, onPick }: { row: V.PickRow; onPick: () => void }) {
+  return (
+    <button class={`pick ${row.selected ? 'is-on' : ''}`} aria-pressed={row.selected} onClick={onPick}>
+      <span class={`badge tone-${row.tone}`}>{row.chance}%</span>
+      <span class="pick-text">
+        <span class="card-name">
+          {row.label} {row.name}
+        </span>
+        <span class={`small tone-${row.tone}`}>{row.meta}</span>
+        <span class="muted small">{row.note}</span>
+      </span>
+    </button>
+  );
+}
+
+export function Spells({ s, act }: { s: GameState; act: Act }) {
+  return (
+    <section class="screen">
+      <div class="screen-head">
+        <h2 class="h2">Zaklęcia</h2>
+        <p class="muted">
+          Wybierz zaklęcie, a rzucaj przyciskiem na dole. Dają dukaty i trochę nauki, wpadka kończy się szlabanem. Szczyt
+          drabinki jest na kolejne semestry.
+        </p>
+      </div>
+      <div class="grid">
+        {V.spellRows(s).map((row) => (
+          <PickCard row={row} onPick={() => act((x) => G.selectSpell(x, row.id))} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Duels({ s, act }: { s: GameState; act: Act }) {
+  const grudge = V.grudgeRow(s);
+  return (
+    <section class="screen">
+      <div class="screen-head">
+        <h2 class="h2">Pojedynki</h2>
+        <p class="muted">
+          Pojedynek kosztuje 25 many i nie daje dukatów, ale wygrana podnosi naraz Wiedzę, Wolę i Hart. Twoja moc jest
+          mnożona przez los od 0,75 do 1,25, więc faworyt też czasem przegrywa. Porażka kosztuje 1 iskrę.
+        </p>
+      </div>
+      <div class="grid">
+        {grudge && <PickCard row={grudge} onPick={() => act((x) => G.selectDuel(x, -1))} />}
+        {V.duelRows(s).map((row) => (
+          <PickCard row={row} onPick={() => act((x) => G.selectDuel(x, row.id))} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Tavern({ s, act }: { s: GameState; act: Act }) {
+  const cure = V.cureRow(s);
+  return (
+    <section class="screen">
+      <div class="screen-head">
+        <h2 class="h2">Karczma Pod Kociołkiem</h2>
+        <p class="muted">
+          Eliksir przywraca manę od ręki. Każdy kosztuje 1 iskrę i podnosi przesycenie, a przesycony mag płaci więcej za
+          słabszy efekt.
+        </p>
+      </div>
+      <p class="card">{V.riskText(s)}</p>
+      <div class="card stack">
+        <div class="meter">
+          <div class="meter-row">
+            <span>Przesycenie, samo spada o 6 dziennie</span>
+            <span class="rose strong">{s.sat}%</span>
+          </div>
+          <div class="bar bar-thin">
+            <div class="bar-fill bar-rose" style={{ width: `${s.sat}%` }} />
+          </div>
+        </div>
+        <div class="btn-pair">
+          <button class="btn-gold" disabled={cure.herbsDisabled} onClick={() => act(G.herbs)}>
+            {cure.herbsText}
+          </button>
+          <button class="btn-ghost" disabled={cure.fullDisabled} onClick={() => act(G.fullClean)}>
+            {cure.fullText}
+          </button>
+        </div>
+        <span class="muted small">Ziółka siostry Melisy zbijają przesycenie o 20 punktów bez zużywania iskry.</span>
+      </div>
+      <div class="grid">
+        {V.elixirRows(s).map((e, i) => (
+          <div class="card row">
+            <div class="row-text">
+              <span class="card-name">{e.name}</span>
+              <span class="muted small">{e.effect}</span>
+            </div>
+            <button class="btn-gold btn-price" disabled={e.disabled} onClick={() => act((x) => G.drink(x, i, rng))}>
+              {e.price}
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Workshop({ s, act }: { s: GameState; act: Act }) {
+  return (
+    <section class="screen">
+      <div class="screen-head">
+        <h2 class="h2">Pracownia</h2>
+        <p class="muted">
+          Sprzęt daje moc od razu, a najlepsze sztuki pojawiają się w sklepie dopiero w kolejnych semestrach.
+        </p>
+      </div>
+      <div class="grid">
+        {V.gearRows(s).map((g, gi) => (
+          <div class="card row">
+            <div class="row-text">
+              <span class="overline">{g.slot}</span>
+              <span class="card-name">{g.name}</span>
+              <span class="muted small">{g.next}</span>
+            </div>
+            {g.hasNext && (
+              <button class="btn-gold btn-price" disabled={g.disabled} onClick={() => act((x) => G.buyGear(x, gi))}>
+                {g.price}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <h3 class="h3">Chowańce i uprawy</h3>
+      <p class="muted small">Zarabiają co dzień, każda kolejna sztuka drożeje. {V.limitText(s)}</p>
+      <div class="grid">
+        {V.assetRows(s).map((a, i) => (
+          <div class="card stack">
+            <div class="row-text">
+              <span class="card-name">{a.name}</span>
+              <span class="muted small">{a.info}</span>
+            </div>
+            <div class="btn-pair is-even">
+              <button class="btn-ghost" disabled={a.sellDisabled} onClick={() => act((x) => G.sellAsset(x, i))}>
+                {a.sellText}
+              </button>
+              <button class="btn-gold" disabled={a.buyDisabled} onClick={() => act((x) => G.buyAsset(x, i))}>
+                {a.buyText}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; reset: () => void; saved: boolean }) {
+  const { s } = p;
+  const pct = Math.round((G.mult(s) - 1) * 100);
+  return (
+    <section class="screen">
+      <div class="screen-head">
+        <h2 class="h2">Kronika</h2>
+        <p class="muted">
+          Semestr {s.sem} · {G.place(s)}. miejsce w roczniku · rekord: {s.best} renomy
+        </p>
+      </div>
+      <p class="card is-gold">
+        Pieczęcie dziekana: {s.seals} (+{pct}% dukatów i nauki)
+      </p>
+      <div class="card list">
+        {G.ranking(s).map((r, i) => (
+          <div class={`rank ${r.me ? 'is-me' : ''}`}>
+            <span class="rank-pos">{i + 1}.</span>
+            <span class="rank-name">{r.name}</span>
+            <span>{r.renoma}</span>
+          </div>
+        ))}
+      </div>
+      <div class="log">
+        {s.log.map((l) => (
+          <div class="log-item">
+            <span class="muted xsmall">Dzień {l.d}</span>
+            <span>{l.t}</span>
+          </div>
+        ))}
+      </div>
+      <SavePanel {...p} />
+    </section>
+  );
+}
+
+function SavePanel(p: { s: GameState; replace: (s: GameState) => void; reset: () => void; saved: boolean }) {
+  const [code, setCode] = useState('');
+  const [input, setInput] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [armReset, setArmReset] = useState(false);
+  const [armLoad, setArmLoad] = useState(false);
+
+  const doExport = async () => {
+    const c = exportCode(p.s);
+    setCode(c);
+    try {
+      await navigator.clipboard.writeText(c);
+      setMsg({ ok: true, text: 'Kod zapisu skopiowany do schowka.' });
+    } catch {
+      setMsg({ ok: true, text: 'Zaznacz kod poniżej i skopiuj go ręcznie.' });
+    }
+  };
+
+  const doImport = () => {
+    const next = importCode(input);
+    if (!next) {
+      setArmLoad(false);
+      setMsg({ ok: false, text: 'To nie jest poprawny kod zapisu. Obecna gra została bez zmian.' });
+      return;
+    }
+    if (!armLoad) {
+      setArmLoad(true);
+      setMsg({ ok: true, text: `Kod jest poprawny: semestr ${next.sem}, dzień ${next.day}. Wczytanie zastąpi obecną grę.` });
+      return;
+    }
+    p.replace(next);
+    setArmLoad(false);
+    setInput('');
+    setMsg({ ok: true, text: 'Gra wczytana z kodu.' });
+  };
+
+  return (
+    <div class="card stack save">
+      <h3 class="h3">Zapis gry</h3>
+      <p class="muted small">
+        {p.saved
+          ? 'Gra zapisuje się sama w tej przeglądarce po każdej akcji. Kod zapisu służy jako kopia i do przeniesienia gry na inne urządzenie.'
+          : 'Ta przeglądarka nie pozwala zapisać gry. Jedyną kopią jest kod zapisu.'}
+      </p>
+      <button class="btn-gold" onClick={doExport}>
+        Skopiuj kod zapisu
+      </button>
+      {code && <textarea class="code" readOnly rows={3} value={code} aria-label="Kod zapisu" onFocus={(e) => e.currentTarget.select()} />}
+      <label class="field">
+        <span class="small">Wklej kod zapisu z innego urządzenia</span>
+        <textarea
+          class="code"
+          rows={3}
+          value={input}
+          onInput={(e) => {
+            setInput(e.currentTarget.value);
+            setArmLoad(false);
+          }}
+        />
+      </label>
+      <button class="btn-ghost" disabled={!input.trim()} onClick={doImport}>
+        {armLoad ? 'Wczytaj i zastąp obecną grę' : 'Sprawdź kod'}
+      </button>
+      {msg && (
+        <p class={`small ${msg.ok ? 'mint' : 'rose'}`} role="status">
+          {msg.text}
+        </p>
+      )}
+      <button
+        class={armReset ? 'btn-danger' : 'btn-ghost'}
+        onClick={() => {
+          if (!armReset) return setArmReset(true);
+          p.reset();
+          setArmReset(false);
+          setCode('');
+          setMsg({ ok: true, text: 'Zaczęto nową grę od pierwszego semestru.' });
+        }}
+        onBlur={() => setArmReset(false)}
+      >
+        {armReset ? 'Na pewno? Kasuje pieczęcie i rekord' : 'Zacznij grę od nowa'}
+      </button>
+    </div>
+  );
+}

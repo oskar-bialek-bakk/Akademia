@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
-import preact from '@preact/preset-vite';
 
+// JSX dla Preacta ustawia tsconfig.json (jsx: react-jsx, jsxImportSource: preact),
+// więc nie potrzeba osobnej wtyczki.
 export default defineConfig({
   base: './',
-  plugins: [preact()],
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

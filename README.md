@@ -4,6 +4,17 @@ Jednoosobowa gra przeglądarkowa o karierze w szkole magii. Rzucasz zaklęcia z 
 
 Gra jest zrobiona najpierw pod telefon, a na szerokim ekranie dziedziniec staje obok wybranego miejsca.
 
+**Zagraj:** https://oskar-bialek-bakk.github.io/Akademia/
+
+## Instalacja na telefonie
+
+Gra działa jak aplikacja i nie potrzebuje sieci po pierwszym otwarciu.
+
+- **Android (Chrome):** menu przeglądarki, potem „Dodaj do ekranu głównego" albo „Zainstaluj aplikację".
+- **iPhone (Safari):** przycisk udostępniania, potem „Do ekranu początkowego".
+
+Nowa wersja gry dociera sama przy następnym otwarciu z dostępem do sieci.
+
 ## Uruchomienie
 
 Potrzebny jest Node.js 20 lub nowszy.
@@ -12,11 +23,17 @@ Potrzebny jest Node.js 20 lub nowszy.
 npm install
 npm run dev        # serwer deweloperski
 npm test           # testy logiki, zapisu i tempa gry
-npm run build      # wersja produkcyjna w katalogu dist/
+npm run build      # wersja produkcyjna w katalogu dist/ razem z service workerem
 npm run preview    # podgląd zbudowanej wersji
 ```
 
 Zbudowana gra to same pliki statyczne (`dist/`), więc można ją wystawić na dowolnym hostingu statycznym. Ścieżki są względne, więc działa też z podkatalogu.
+
+## Wdrożenie
+
+Każda zmiana na gałęzi `main` uruchamia `.github/workflows/deploy.yml`: testy, budowanie i publikację na GitHub Pages. W pull requestach ten sam plik uruchamia tylko testy i budowanie.
+
+Tryb offline zapewnia `dist/sw.js`, generowany po budowaniu przez `scripts/build-sw.mjs`. Trzyma on w pamięci podręcznej pliki gry i łacińskie podzbiory fontów. Stronę pobiera najpierw z sieci, a dopiero przy braku zasięgu z pamięci, więc aktualizacje nie czekają na ręczne czyszczenie danych. Ikony w `public/` są wyrenderowane z `public/icon.svg`.
 
 ## Zapis gry
 
@@ -30,6 +47,8 @@ W Kronice jest panel „Zapis gry":
 
 Zapis jest lokalny. Wyczyszczenie danych przeglądarki kasuje grę, a jedyną kopią jest wtedy kod zapisu. Jeśli przeglądarka w ogóle nie pozwala zapisywać (na przykład w trybie prywatnym), gra pokazuje o tym ostrzeżenie.
 
+Gdy przy starcie trafi się zapis, którego nie da się odczytać (uszkodzony wpis albo zapis z nowszej wersji gry otwarty w starszej), gra zaczyna od nowa, ale najpierw odkłada stary zapis pod kluczem `akademia.save.bak` i pokazuje ostrzeżenie. Kopię, którą bieżąca wersja potrafi odczytać, można przywrócić w panelu „Zapis gry".
+
 Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`); przy zmianie formatu stare zapisy przekształca funkcja `migrate` w tym samym pliku.
 
 ## Układ kodu
@@ -39,8 +58,10 @@ src/game/    logika gry bez interfejsu
   data.ts    wszystkie liczby: zaklęcia, przeciwnicy, sprzęt, chowańce, eliksiry
   engine.ts  wzory i akcje; każda akcja to czysta funkcja (stan) -> nowy stan
   view.ts    to, co ekran wylicza ze stanu (wiersze list, pasek akcji, podpowiedzi)
-  save.ts    zapis, wczytywanie, kod do przenoszenia gry
+  save.ts    zapis, wczytywanie, kopia nieczytelnego zapisu, kod do przenoszenia gry
 src/ui/      interfejs w Preact
+public/      manifest aplikacji i ikony
+scripts/     generator service workera
 tests/       testy w Vitest
 ```
 
@@ -60,6 +81,5 @@ Najważniejsze wzory:
 ## Co dalej
 
 - prawdziwy zegar z bankiem iskier zamiast przycisku „Zakończ dzień"
-- instalacja na telefonie i tryb offline (PWA)
-- automatyczne wdrożenie na hosting statyczny
 - synchronizacja zapisu między urządzeniami, jeśli kod zapisu przestanie wystarczać
+- więcej treści między semestrami: nowe zaklęcia, wydarzenia, warianty rundy

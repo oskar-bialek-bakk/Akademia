@@ -17,6 +17,7 @@ import {
   fullCost,
   herbsCost,
   mult,
+  nextSlot,
   owned,
   payoutsLeft,
   place,
@@ -262,7 +263,22 @@ export const assetRows = (s: GameState) => {
   });
 };
 
-export const limitText = (s: GameState) =>
-  `Miejsca: ${owned(s)} z ${assetLimit(s)}. Limit rośnie z Wiedzą i Hartem, a sprzedaż zwraca połowę ceny.`;
+/** Miejsca na chowańce: ile zajętych, ile wolnych i ile brakuje do kolejnego. */
+export function slots(s: GameState) {
+  const used = owned(s);
+  const limit = assetLimit(s);
+  const free = Math.max(0, limit - used);
+  const next = nextSlot(s);
+  return {
+    used,
+    limit,
+    free,
+    usedText: `${used} z ${limit}`,
+    freeText: free ? `wolne: ${free}` : 'brak wolnych',
+    pct: Math.min(100, Math.round((used / limit) * 100)),
+    nextText: `Do kolejnego miejsca brakuje ${next.missing} pkt Wiedzy lub Hartu`,
+    nextPct: next.pct,
+  };
+}
 
 export const bribeText = (s: GameState) => `Przekup woźnego (${bribeCost(s)} duk.)`;

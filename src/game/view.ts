@@ -1,4 +1,16 @@
-import { ASSETS, DAYS, DUELS, ELIXIRS, EVENT_BONUS, GEAR, HOUSES, PROTECTED_BELOW, SPELLS, STAT_NAMES } from './data';
+import {
+  ASSETS,
+  DAYS,
+  DUELS,
+  ELIXIRS,
+  EVENT_BONUS,
+  GEAR,
+  HARVEST_INTEREST,
+  HOUSES,
+  PROTECTED_BELOW,
+  SPELLS,
+  STAT_NAMES,
+} from './data';
 import {
   assetIncome,
   assetLimit,
@@ -28,6 +40,7 @@ import {
   elixirMana,
   elixirPrice,
   fullCost,
+  harvestTomorrow,
   herbsCost,
   nextSlot,
   owned,
@@ -381,5 +394,25 @@ export function comparison(s: GameState): Comparison | null {
       `Semestr temu na koniec dnia ${day}: moc ${prevPower}, renoma ${prevRenoma}. ` +
       `Teraz: moc ${p} (${signed(p - prevPower)}), renoma ${s.renoma} (${signed(s.renoma - prevRenoma)}).`,
     ahead: s.renoma >= prevRenoma,
+  };
+}
+
+/**
+ * Zbiory z chowańców czekające na odbiór. Nieodebrane rosną co dzień o 5%
+ * (procent składany) i są bezpieczne przed zaczepką w karczmie, więc odbiór
+ * jest decyzją: gotówka teraz albo więcej później. Koniec semestru je kasuje.
+ */
+export function harvest(s: GameState) {
+  const pct = Math.round(HARVEST_INTEREST * 100);
+  const last = !s.over && payoutsLeft(s) === 0;
+  return {
+    show: s.pending > 0 || owned(s) > 0,
+    pending: s.pending,
+    amountText: `${s.pending} duk.`,
+    info: last
+      ? 'To ostatni dzień semestru: nieodebrane zbiory przepadną.'
+      : `Nieodebrane rosną o ${pct}% dziennie. Jutro będzie tu ${harvestTomorrow(s)} duk.`,
+    last,
+    disabled: s.pending <= 0,
   };
 }

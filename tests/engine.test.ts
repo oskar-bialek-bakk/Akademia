@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { DUELS, DUEL_COST, HOUSES, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
-import { actionBar, assetRows, comparison, difficultyText, duelRows, goal, lessonRows, slots, spellRows, today } from '../src/game/view';
+import {
+  actionBar,
+  assetRows,
+  comparison,
+  difficultyText,
+  duelRows,
+  goal,
+  harvest,
+  lessonRows,
+  slots,
+  spellRows,
+  today,
+} from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
 const always = (x: number) => () => x;
@@ -187,6 +199,59 @@ describe('pracownia', () => {
     const s: GameState = { ...G.fresh(), coins: 1e6, gear: { wand: 4, robe: 0, amulet: 0, hat: 0 } };
     expect(G.canBuyGear(s, 0)).toBe(false);
     expect(G.canBuyGear({ ...s, sem: 2 }, 0)).toBe(true);
+  });
+});
+
+describe('zbiory z procentem składanym', () => {
+  const owner = (patch: Partial<GameState> = {}): GameState => ({
+    ...G.fresh(),
+    own: { sowa: 2, grzadka: 1, kociol: 0, szklarnia: 0 }, // 50 dukatów dziennie
+    ...patch,
+  });
+
+  it('nieodebrane zbiory rosną co dzień o 5% i dochodzi do nich nowy dochód', () => {
+    let s = owner();
+    const seen: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      s = G.endDay(s, always(0.5));
+      seen.push(s.pending);
+    }
+    // 50, potem 50*1,05+50 = 103 (po zaokrągleniu odsetek), 158, 216, 277
+    expect(seen).toEqual([50, 103, 158, 216, 277]);
+    expect(seen[4]).toBeGreaterThan(5 * 50);
+  });
+
+  it('odbiór co dzień nie daje odsetek', () => {
+    let s = owner();
+    for (let i = 0; i < 5; i++) s = G.collect(G.endDay(s, always(0.5)));
+    expect(s.coins).toBe(30 + 5 * 50);
+    expect(s.pending).toBe(0);
+  });
+
+  it('odsetki rosną też bez chowańców i są widoczne w komunikacie dnia', () => {
+    const s = G.endDay({ ...G.fresh(), pending: 1000 }, always(0.5));
+    expect(s.pending).toBe(1050);
+    expect(s.last?.text).toContain('nieodebrane zbiory urosły o 50');
+    expect(G.endDay(G.fresh(), always(0.5)).last?.text).toBe('+3 iskry, mana odpoczęła.');
+  });
+
+  it('karta zbiorów pokazuje kwotę, jutrzejszy stan i ostrzega w ostatnim dniu', () => {
+    const s = owner({ pending: 200 });
+    expect(harvest(s)).toMatchObject({ show: true, amountText: '200 duk.', disabled: false, last: false });
+    expect(harvest(s).info).toBe('Nieodebrane rosną o 5% dziennie. Jutro będzie tu 260 duk.');
+    expect(G.harvestTomorrow(s)).toBe(G.endDay(s, always(0.5)).pending);
+    expect(harvest(owner({ pending: 200, day: 20 })).info).toContain('przepadną');
+    expect(harvest(owner())).toMatchObject({ show: true, disabled: true });
+    expect(harvest(G.fresh()).show).toBe(false);
+  });
+
+  it('zaczepka w karczmie nie rusza nieodebranych zbiorów, a nowy semestr je kasuje', () => {
+    const s: GameState = { ...G.fresh(), renoma: 100, risk: 100, mana: 10, coins: 200, pending: 500 };
+    expect(G.drink(s, 0, always(0.99)).pending).toBe(500);
+    let end = owner({ pending: 500, day: 20 });
+    end = G.endDay(end, always(0.5));
+    expect(end.over).toBe(true);
+    expect(G.newSemester(end).pending).toBe(0);
   });
 });
 

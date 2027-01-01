@@ -6,6 +6,7 @@ import {
   ELIXIRS,
   EVENT_BONUS,
   GEAR,
+  HARVEST_INTEREST,
   HOUSES,
   LESSON_GAIN,
   LESSON_GROWTH,
@@ -194,6 +195,10 @@ export const assetIncome = (s: GameState, a: AssetDef) => Math.round(a.income * 
 export const assetPayback = (s: GameState, a: AssetDef) => assetPrice(s, a) / assetIncome(s, a);
 /** Ile wypłat z chowańców zostało w tym semestrze. Koniec ostatniego dnia już nie płaci. */
 export const payoutsLeft = (s: GameState) => (s.over ? 0 : DAYS - s.day);
+/** O ile urosną przez noc zbiory, których gracz nie odebrał. */
+export const harvestInterest = (s: GameState) => Math.round(s.pending * HARVEST_INTEREST);
+/** Ile zbiorów będzie czekać jutro, jeśli dziś nic nie zostanie odebrane. */
+export const harvestTomorrow = (s: GameState) => s.pending + harvestInterest(s) + dailyIncome(s);
 export const dailyIncome = (s: GameState) =>
   Math.round(ASSETS.reduce((sum, a) => sum + s.own[a.key] * a.income, 0) * coinMult(s));
 
@@ -494,6 +499,7 @@ export function endDay(s: GameState, rng: Rng): GameState {
     );
   }
   const income = dailyIncome(s);
+  const interest = harvestInterest(s);
   const pk = perks(s);
   return put(
     s,
@@ -502,7 +508,7 @@ export function endDay(s: GameState, rng: Rng): GameState {
       sparks: Math.min(Math.max(pk.sparksCap, s.sparks), s.sparks + pk.sparksPerDay),
       mana: Math.min(100, s.mana + pk.manaPerDay),
       sat: Math.max(0, s.sat - pk.satDecay),
-      pending: s.pending + income,
+      pending: s.pending + interest + income,
       detention: false,
       risk: 5 + Math.floor(rng() * 26),
       rivals,
@@ -513,7 +519,11 @@ export function endDay(s: GameState, rng: Rng): GameState {
     {
       ok: true,
       title: `Dzień ${s.day + 1}`,
-      text: `+${pk.sparksPerDay} iskry, mana odpoczęła` + (income ? `, chowańce zarobiły ${income} dukatów.` : '.'),
+      text:
+        `+${pk.sparksPerDay} iskry, mana odpoczęła` +
+        (income ? `, chowańce zarobiły ${income} dukatów` : '') +
+        (interest ? `, nieodebrane zbiory urosły o ${interest}` : '') +
+        '.',
     },
   );
 }

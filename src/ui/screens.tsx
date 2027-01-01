@@ -61,9 +61,8 @@ export function HousePicker({ s, act }: { s: GameState; act: Act }) {
 function Today({ s, place }: { s: GameState; place: V.Place }) {
   const lines = V.today(s, place);
   // Na telefonie dziedziniec nie ma paska akcji, więc wynik ostatniej akcji (np. końca dnia) trafia tutaj
-  // jako pierwsza linijka zamiast osobnego banera, który spychałby kafle poza ekran. Gdy czekają zbiory,
-  // wystarcza ich własny komunikat.
-  const note = place === 'home' && !s.pending ? s.last : null;
+  // jako pierwsza linijka zamiast osobnego banera, który spychałby kafle poza ekran.
+  const note = place === 'home' ? s.last : null;
   if (!lines.length && !note) return null;
   // Na szerokim ekranie dziedziniec stoi obok i pokazuje wszystko, więc kopia na ekranie miejsca byłaby powtórzeniem.
   const hide = place !== 'home' || !lines.length ? 'hide-wide' : '';
@@ -183,6 +182,7 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
 }
 
 export function Workshop({ s, act }: { s: GameState; act: Act }) {
+  const hv = V.harvest(s);
   return (
     <section class="screen">
       <div class="screen-head">
@@ -191,6 +191,18 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
           Sprzęt daje moc od razu, a najlepsze sztuki pojawiają się w sklepie dopiero w kolejnych semestrach.
         </p>
       </div>
+      {hv.show && (
+        <div class="card row harvest">
+          <div class="row-text">
+            <span class="overline">Zbiory z chowańców</span>
+            <span class="card-name gold">{hv.amountText}</span>
+            <span class={`small ${hv.last ? 'rose' : 'muted'}`}>{hv.info}</span>
+          </div>
+          <button class="btn-gold btn-price" disabled={hv.disabled} onClick={() => act(G.collect)}>
+            Odbierz
+          </button>
+        </div>
+      )}
       <div class="grid">
         {V.gearRows(s).map((g, gi) => (
           <div class="card row">

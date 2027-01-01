@@ -17,6 +17,8 @@ export const EVENT_BONUS = 2;
 /** Mnożniki cen w dniu promocji w karczmie i w dniu otwartym korepetycji. */
 export const TAVERN_SALE = 0.5;
 export const TUTOR_SALE = 0.7;
+/** Nieodebrane zbiory z chowańców rosną co dzień o tyle (procent składany). */
+export const HARVEST_INTEREST = 0.05;
 /** Poniżej tej renomy opiekun roku chroni przed zaczepkami w karczmie. */
 export const PROTECTED_BELOW = 40;
 

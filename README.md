@@ -97,6 +97,7 @@ Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około
 - **Rosnąca trudność:** w każdym kolejnym semestrze zaklęcia i przeciwnicy wymagają o 8% więcej mocy niż w pierwszym (`SEMESTER_DIFFICULTY`). Nagrody liczą się nadal od trudności bazowej, więc ta zmiana częściowo równoważy premię z pieczęci.
 - **Sesja egzaminacyjna:** w ostatnich trzech dniach semestru zaklęcia dają +50% dukatów i renomy.
 - **Wydarzenie dnia:** od drugiego dnia semestru losuje się jedno z pięciu. Zaklęcie dnia daje podwójne dukaty i naukę, przeciwnik dnia podwójne statystyki (oba wybierane spośród tych, które są w zasięgu i jeszcze uczą). Pozostałe to promocja w karczmie (eliksiry za pół ceny), wolne woźnego (wpadka bez szlabanu) i dzień otwarty (korepetycje o 30% taniej). Losowanie jest w `rollEvent` w `src/game/engine.ts`.
+- **Zbiory z procentem składanym:** dochód z chowańców czeka na odbiór w Pracowni. Nieodebrany rośnie co dzień o 5% (`HARVEST_INTEREST`) i nie grozi mu zaczepka w karczmie, ale przepada z końcem semestru.
 - **Porównanie z poprzednim semestrem:** koniec każdego dnia zapisuje moc i renomę. W kolejnym semestrze Kronika i ekran końca semestru pokazują, jak stoisz względem tego samego dnia poprzednio.
 
 Najważniejsze wzory:

@@ -1,6 +1,6 @@
 # Akademia pod Krzywą Wieżą
 
-Jednoosobowa gra przeglądarkowa o karierze w szkole magii. Rzucasz zaklęcia z drabinki o rosnącej trudności, toczysz pojedynki, odnawiasz manę eliksirami w karczmie, kupujesz sprzęt i chowańce, a co 20 dni semestr się kończy i zaczynasz od nowa z pieczęciami dziekana, które na stałe przyspieszają grę.
+Jednoosobowa gra przeglądarkowa o karierze w szkole magii. Na początku semestru wybierasz dom, potem rzucasz zaklęcia z drabinki o rosnącej trudności, toczysz pojedynki, odnawiasz manę eliksirami w karczmie, kupujesz sprzęt, korepetycje i chowańce. Co 20 dni semestr się kończy i zaczynasz od nowa z pieczęciami dziekana, które na stałe przyspieszają grę.
 
 Gra jest zrobiona najpierw pod telefon, a na szerokim ekranie dziedziniec staje obok wybranego miejsca.
 
@@ -49,7 +49,7 @@ Zapis jest lokalny. Wyczyszczenie danych przeglądarki kasuje grę, a jedyną ko
 
 Gdy przy starcie trafi się zapis, którego nie da się odczytać (uszkodzony wpis albo zapis z nowszej wersji gry otwarty w starszej), gra zaczyna od nowa, ale najpierw odkłada stary zapis pod kluczem `akademia.save.bak` i pokazuje ostrzeżenie. Kopię, którą bieżąca wersja potrafi odczytać, można przywrócić w panelu „Zapis gry".
 
-Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`); przy zmianie formatu stare zapisy przekształca funkcja `migrate` w tym samym pliku.
+Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`, obecnie 2); stare zapisy przekształca funkcja `migrate` w tym samym pliku. Przejście z wersji 1 na 2 przenosi zapamiętany wybór zaklęcia i przeciwnika na nową numerację drabinek.
 
 ## Układ kodu
 
@@ -69,14 +69,35 @@ Losowość jest wstrzykiwana do akcji jako parametr, więc testy używają gener
 
 ## Strojenie balansu
 
-Liczby są w `src/game/data.ts`, wzory w `src/game/engine.ts`. Test `tests/balance.test.ts` rozgrywa pięć semestrów dwoma stylami gry (same zaklęcia oraz zaklęcia z pojedynkami) i pilnuje tempa: pierwszy semestr ma się kończyć w okolicach 12-13 zaklęcia z 16, a ostatnie ma wchodzić w zasięg dopiero po kilku semestrach. Po każdej zmianie liczb warto go uruchomić.
+Liczby są w `src/game/data.ts`, wzory w `src/game/engine.ts`. Test `tests/balance.test.ts` rozgrywa sześć semestrów każdym domem i dwoma stylami gry (same zaklęcia oraz zaklęcia z pojedynkami) i pilnuje tempa: pierwszy semestr ma się kończyć w okolicach 13. zaklęcia z 20, a ostatnie ma wchodzić w zasięg dopiero po kilku semestrach. Po każdej zmianie liczb warto go uruchomić.
+
+### Domy
+
+Dom wybiera się na początku każdego semestru i nie da się go zmienić do jego końca. Definicje są w `HOUSES` w `src/game/data.ts`.
+
+| Dom | Statystyki | Premia |
+|---|---|---|
+| Dom Puchacza | Wiedza rośnie o połowę szybciej | mana wraca o 55 dziennie zamiast 40 |
+| Dom Salamandry | Wola rośnie o połowę szybciej | pojedynek kosztuje 20 many zamiast 25 |
+| Dom Jeża | Hart rośnie o połowę szybciej | +1 iskra dziennie, zapas do 9, przesycenie spada o 9 zamiast 6 |
+| Dom Wydry | wszystkie rosną o 15% szybciej | +20% dukatów z zaklęć i chowańców |
+
+Test „domy są wyrównane" w `tests/balance.test.ts` pilnuje, żeby po pierwszym semestrze żaden dom nie odstawał mocą bardziej niż o połowę.
+
+### Korepetycje
+
+W Pracowni można za dukaty podnieść wybraną statystykę. Lekcja daje 5% jej wysokości (co najmniej 1, z premią domu) i kosztuje trzykrotność tej statystyki w dukatach. Każda kolejna lekcja w semestrze jest droższa o 8%, niezależnie od statystyki. To ujście dla nadwyżki dukatów pod koniec semestru: sprzęt daje moc taniej, dopóki jest co kupować.
+
+### Drabinki
+
+Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
 
 Najważniejsze wzory:
 
 - moc = (Wiedza + Wola + Hart / 2) / 3 + sprzęt
 - szansa zaklęcia rośnie liniowo od 0% przy 80% trudności do 100% przy 115%
 - w pojedynku moc gracza jest mnożona przez los z przedziału 0,75-1,25 i porównywana z mocą przeciwnika
-- pieczęcie za semestr = część całkowita z pierwiastka (renoma / 40), każda daje +5% dukatów i nauki
+- pieczęcie za semestr = część całkowita z pierwiastka (renoma / 40), każda daje +3% dukatów i nauki
 
 ## Co dalej
 

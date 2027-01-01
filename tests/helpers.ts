@@ -1,6 +1,6 @@
 import { ASSETS, DUELS, GEAR, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
-import type { GameState, Rng } from '../src/game/types';
+import type { GameState, HouseKey, Rng, StatKey } from '../src/game/types';
 
 /** Deterministyczny generator liczb losowych do testów. */
 export function seeded(seed: number): Rng {
@@ -21,7 +21,8 @@ export type Style = 'mixed' | 'spells';
  * wybiera najtrudniejsze w miarę pewne zaklęcie (albo pojedynek), a gdy
  * zabraknie many, idzie do karczmy lub kończy dzień.
  */
-export function botStep(s: GameState, rng: Rng, style: Style): GameState {
+export function botStep(s: GameState, rng: Rng, style: Style, house: HouseKey = 'puchacz'): GameState {
+  if (!s.house) return G.chooseHouse(s, house);
   if (s.pending) return G.collect(s);
   if (s.detention) {
     if (s.coins >= G.bribeCost(s)) return G.bribe(s);
@@ -33,6 +34,12 @@ export function botStep(s: GameState, rng: Rng, style: Style): GameState {
   if (s.day < 14) {
     for (let i = ASSETS.length - 1; i >= 0; i--) if (G.canBuyAsset(s, i)) return G.buyAsset(s, i);
   }
+  // Nadwyżka dukatów idzie na korepetycje: lekcja, która daje najwięcej mocy za dukata.
+  const weight: Record<StatKey, number> = { w: 1, wo: 1, h: 0.5 };
+  const lesson = (['w', 'wo', 'h'] as StatKey[])
+    .map((key) => ({ key, value: (G.lessonGain(s, key) * weight[key]) / G.lessonCost(s, key) }))
+    .sort((a, b) => b.value - a.value)[0].key;
+  if (s.coins >= G.lessonCost(s, lesson) + 80) return G.train(s, lesson);
   const p = G.power(s);
   if (style === 'mixed' && G.canFight(s) && s.coins > 60) {
     let best = -2;
@@ -51,9 +58,9 @@ export function botStep(s: GameState, rng: Rng, style: Style): GameState {
 }
 
 /** Rozgrywa semestr do końca i zwraca stan z ekranu „Koniec semestru". */
-export function playSemester(start: GameState, rng: Rng, style: Style): GameState {
+export function playSemester(start: GameState, rng: Rng, style: Style, house: HouseKey = 'puchacz'): GameState {
   let s = start;
-  for (let i = 0; i < 50000 && !s.over; i++) s = botStep(s, rng, style);
+  for (let i = 0; i < 50000 && !s.over; i++) s = botStep(s, rng, style, house);
   return s;
 }
 

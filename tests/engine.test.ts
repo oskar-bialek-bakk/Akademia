@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DUELS, DUEL_COST, SPELLS } from '../src/game/data';
+import { DUELS, DUEL_COST, HOUSES, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
-import { actionBar, assetRows, slots } from '../src/game/view';
+import { actionBar, assetRows, duelRows, lessonRows, slots, spellRows } from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
 const always = (x: number) => () => x;
@@ -151,8 +151,8 @@ describe('pracownia', () => {
   });
 
   it('pieczęcie skracają zwrot, a pod koniec semestru zakup przestaje się zwracać', () => {
-    const sealed = assetRows({ ...G.fresh(), seals: 10 }); // dochód x1,5
-    expect(sealed[0].payback).toBeCloseTo(50 / 15);
+    const sealed = assetRows({ ...G.fresh(), seals: 10 }); // dochód x1,3
+    expect(sealed[0].payback).toBeCloseTo(50 / 13);
     const lateGame = assetRows({ ...G.fresh(), day: 16 }); // zostały 4 wypłaty
     expect(lateGame[0].paybackText).toBe('Zwrot po 5,0 dnia · do końca semestru 4 dni');
     expect(lateGame.every((r) => r.late)).toBe(true);
@@ -190,6 +190,104 @@ describe('pracownia', () => {
   });
 });
 
+describe('domy', () => {
+  it('dom wybiera się raz na semestr', () => {
+    const s = G.chooseHouse(G.fresh(), 'jez');
+    expect(s.house).toBe('jez');
+    expect(G.chooseHouse(s, 'wydra')).toBe(s);
+    expect(G.chooseHouse(G.fresh(), 'nieznany' as never).house).toBeNull();
+  });
+
+  it('bez domu obowiązują liczby bazowe', () => {
+    const s = G.fresh();
+    expect(G.perks(s)).toMatchObject({ sparksPerDay: 3, sparksCap: 8, manaPerDay: 40, satDecay: 6, duelCost: 25, coins: 1 });
+    expect(G.learnMult(s, 'w')).toBe(1);
+  });
+
+  it('każdy dom daje swoją premię', () => {
+    const spent = { ...G.fresh(), mana: 0, sparks: 0, sat: 50 };
+    const day = (house: 'puchacz' | 'salamandra' | 'jez' | 'wydra') => G.endDay({ ...spent, house }, always(0.5));
+    expect(day('puchacz')).toMatchObject({ mana: 55, sparks: 3, sat: 44 });
+    expect(day('jez')).toMatchObject({ mana: 40, sparks: 4, sat: 41 });
+    expect(day('salamandra')).toMatchObject({ mana: 40, sparks: 3, sat: 44 });
+    expect(G.duelCost({ ...G.fresh(), house: 'salamandra' })).toBe(20);
+    expect(G.coinMult({ ...G.fresh(), house: 'wydra' })).toBeCloseTo(1.2);
+    expect(G.assetIncome({ ...G.fresh(), house: 'wydra' }, { key: 'sowa', name: '', income: 10, price: 50 })).toBe(12);
+  });
+
+  it('Dom Jeża mieści w zapasie 9 iskier, pozostałe 8', () => {
+    expect(G.endDay({ ...G.fresh(), house: 'jez', sparks: 8 }, always(0.5)).sparks).toBe(9);
+    expect(G.endDay({ ...G.fresh(), house: 'puchacz', sparks: 8 }, always(0.5)).sparks).toBe(8);
+  });
+
+  it('ulubiona statystyka domu rośnie szybciej w pojedynkach i na korepetycjach', () => {
+    const strong = { ...G.fresh(), w: 300, wo: 300, h: 300 };
+    expect(G.duelGains({ ...strong, house: 'salamandra' }, 200)).toEqual({ w: 3, wo: 5, h: 3 });
+    expect(G.duelGainText({ w: 2, wo: 4, h: 2 })).toBe('Wiedza +2, Wola +4, Hart +2');
+    expect(G.duelGainText({ w: 3, wo: 3, h: 3 })).toBe('Wiedza, Wola i Hart +3');
+    expect(G.lessonGain({ ...strong, house: 'puchacz' }, 'w')).toBe(23);
+    expect(G.lessonGain({ ...strong, house: 'puchacz' }, 'wo')).toBe(15);
+    expect(G.lessonGain({ ...strong, house: 'wydra' }, 'h')).toBe(17);
+  });
+
+  it('Salamandra płaci za pojedynek 20 many także na liście i w pasku akcji', () => {
+    const s = G.selectDuel({ ...G.fresh(), house: 'salamandra', mana: 20 }, 0);
+    expect(duelRows(s)[0].meta).toContain('20 many');
+    expect(actionBar(s, 'duel').disabled).toBe(false);
+    expect(G.fight(s, always(0.99)).mana).toBe(0);
+    expect(actionBar({ ...s, house: 'puchacz' }, 'duel').disabled).toBe(true);
+  });
+
+  it('opisy domów są kompletne', () => {
+    expect(HOUSES).toHaveLength(4);
+    for (const h of HOUSES) expect(h.name && h.motto && h.statsText && h.perkText).toBeTruthy();
+  });
+});
+
+describe('korepetycje', () => {
+  it('lekcja podnosi statystykę o 5%, a każda kolejna jest droższa o 8%', () => {
+    const s = { ...G.fresh(), w: 100, coins: 10000 };
+    expect(G.lessonGain(s, 'w')).toBe(5);
+    expect(G.lessonCost(s, 'w')).toBe(300);
+    const one = G.train(s, 'w');
+    expect(one).toMatchObject({ w: 105, coins: 9700, lessons: 1 });
+    expect(G.lessonCost(one, 'w')).toBe(Math.round(105 * 3 * 1.08));
+    expect(G.lessonCost(one, 'wo')).toBe(Math.round(7 * 3 * 1.08)); // licznik jest wspólny dla statystyk
+  });
+
+  it('niskie statystyki rosną co najmniej o 1', () => {
+    const s = G.fresh();
+    expect(G.lessonGain(s, 'h')).toBe(1);
+    expect(lessonRows(s).map((r) => r.info)).toEqual(['8 → 9 (+1)', '7 → 8 (+1)', '6 → 7 (+1)']);
+  });
+
+  it('bez dukatów lekcji nie ma, a nowy semestr zeruje licznik', () => {
+    const poor = { ...G.fresh(), coins: 5 };
+    expect(G.train(poor, 'w')).toBe(poor);
+    expect(lessonRows(poor).every((r) => r.disabled)).toBe(true);
+    let s: GameState = { ...G.fresh(), coins: 500, lessons: 0 };
+    s = G.train(G.train(s, 'w'), 'w');
+    expect(s.lessons).toBe(2);
+    for (let i = 0; i < 20; i++) s = G.endDay(s, always(0.5));
+    expect(G.newSemester(s).lessons).toBe(0);
+  });
+});
+
+describe('gęstość drabinek', () => {
+  it('przy każdej mocy jest co uczy, a następny szczebel nie jest za daleko', () => {
+    for (let p = 40; p <= 3000; p += 7) {
+      const s = { ...G.fresh(), w: p * 3 - 10, wo: 7, h: 6 };
+      const power = G.power(s);
+      const teachingSpells = spellRows(s).filter((r, i) => r.chance >= 60 && G.teaches(power, SPELLS[i].diff));
+      const teachingDuels = duelRows(s).filter((r, i) => r.chance >= 60 && G.teaches(power, DUELS[i].power));
+      expect(teachingSpells.length, `zaklęcia przy mocy ${power}`).toBeGreaterThanOrEqual(2);
+      expect(teachingDuels.length, `pojedynki przy mocy ${power}`).toBeGreaterThanOrEqual(2);
+      const nextSpell = SPELLS.find((d) => G.spellChance(power, d.diff) === 0)!;
+      expect(G.spellReach(nextSpell.diff) / power, `następne zaklęcie przy mocy ${power}`).toBeLessThanOrEqual(1.5);
+    }
+  });
+});
+
 describe('semestr', () => {
   it('kończy się po 20 dniach, a nowy zachowuje tylko pieczęcie i rekord', () => {
     let s: GameState = { ...G.fresh(), renoma: 4000, coins: 999, w: 500 };
@@ -198,7 +296,9 @@ describe('semestr', () => {
     expect(s.earned).toBe(10);
     const next = G.newSemester(s);
     expect(next).toMatchObject({ sem: 2, seals: 10, best: 4000, day: 1, coins: 30, w: 8, renoma: 0 });
-    expect(G.mult(next)).toBeCloseTo(1.5);
+    expect(G.mult(next)).toBeCloseTo(1.3);
+    expect(next.house).toBeNull(); // dom wybiera się od nowa
+    expect(next.lessons).toBe(0);
   });
 
   it('losowa rozgrywka nigdy nie psuje liczb', () => {

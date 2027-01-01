@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DUELS, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import {
   BACKUP_KEY,
@@ -130,6 +131,28 @@ describe('kod zapisu', () => {
   });
 });
 
+describe('zapis z wersji 1', () => {
+  // W wersji 1 drabinki były krótsze; wybór zapisany jako numer pozycji musi trafić w to samo zaklęcie.
+  const v1 = (patch: Record<string, unknown>) => {
+    const { house: _house, lessons: _lessons, ...old } = G.fresh();
+    return JSON.stringify({ v: 1, savedAt: '2027-01-01T00:00:00.000Z', state: { ...old, ...patch } });
+  };
+
+  it('przenosi wybrane zaklęcie i przeciwnika na nową numerację', () => {
+    const s = parse(v1({ sel: 13, selD: 11, day: 7, seals: 10, coins: 432 }))!;
+    expect(SPELLS[s.sel].name).toBe('Kradzież księżycowego blasku');
+    expect(DUELS[s.selD!].name).toBe('Widmo dawnego rektora');
+    expect(s).toMatchObject({ day: 7, seals: 10, coins: 432, house: null, lessons: 0 });
+  });
+
+  it('zostawia pierwsze pozycje, brak wyboru i rewanż bez zmian', () => {
+    expect(parse(v1({ sel: 0, selD: 0 }))).toMatchObject({ sel: 0, selD: 0 });
+    expect(parse(v1({ selD: null }))!.selD).toBeNull();
+    const grudge = { name: 'Gerwazy Kieł', power: 5, stake: 30, won: false };
+    expect(parse(v1({ selD: -1, grudge }))!.selD).toBe(-1);
+  });
+});
+
 describe('sanitize', () => {
   it('uzupełnia brakujące pola i przycina wartości spoza zakresu', () => {
     const s = sanitize({ day: 3, mana: 9999, coins: -50, sat: 'dużo', tab: 'piwnica', sel: 99, selD: -1, gear: { wand: 42 } })!;
@@ -138,10 +161,13 @@ describe('sanitize', () => {
     expect(s.coins).toBe(0);
     expect(s.sat).toBe(0);
     expect(s.tab).toBe('home');
-    expect(s.sel).toBe(15);
+    expect(s.sel).toBe(SPELLS.length - 1);
     expect(s.selD).toBeNull(); // rewanż bez przeciwnika
     expect(s.gear).toEqual({ wand: 6, robe: 0, amulet: 0, hat: 0 });
     expect(s.rivals).toHaveLength(3);
+    expect(s.house).toBeNull();
+    expect(sanitize({ day: 1, house: 'wydra', lessons: 4 })).toMatchObject({ house: 'wydra', lessons: 4 });
+    expect(sanitize({ day: 1, house: 'smok' })!.house).toBeNull();
     expect(() => G.power(s)).not.toThrow();
   });
 
@@ -149,7 +175,7 @@ describe('sanitize', () => {
     expect(sanitize(null)).toBeNull();
     expect(sanitize([1, 2, 3])).toBeNull();
     expect(sanitize({ foo: 'bar' })).toBeNull();
-    expect(parse(serialize(G.fresh()).replace('"v":1', '"v":0'))).toBeNull();
+    expect(parse(serialize(G.fresh()).replace(`"v":${SAVE_VERSION}`, '"v":0'))).toBeNull();
   });
 
   it('oczyszczony stan da się dalej rozgrywać', () => {

@@ -5,6 +5,10 @@ import {
   DUEL_COST,
   ELIXIRS,
   GEAR,
+  HOUSES,
+  LESSON_GAIN,
+  LESSON_GROWTH,
+  LESSON_PRICE,
   MANA_PER_DAY,
   OLDER_STUDENTS,
   PROTECTED_BELOW,
@@ -16,8 +20,9 @@ import {
   SPELLS,
   STAT_NAMES,
   type AssetDef,
+  type HouseDef,
 } from './data';
-import type { GameState, Notice, Rng, StatKey, Tab } from './types';
+import type { GameState, HouseKey, Notice, Rng, StatKey, Tab } from './types';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
@@ -26,6 +31,8 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 export function fresh(sem = 1, best = 0, seals = 0): GameState {
   const k = 1 + 0.6 * (sem - 1);
   return {
+    house: null,
+    lessons: 0,
     sem,
     best,
     seals,
@@ -68,6 +75,26 @@ export function fresh(sem = 1, best = 0, seals = 0): GameState {
 /** Trwały mnożnik dukatów i nauki z pieczęci dziekana. */
 export const mult = (s: GameState) => 1 + SEAL_BONUS * s.seals;
 
+/** Zasady obowiązujące studenta bez domu: te same liczby co dotąd, bez żadnych premii. */
+const NO_HOUSE: Omit<HouseDef, 'key' | 'name' | 'motto' | 'statsText' | 'perkText'> = {
+  stats: { w: 1, wo: 1, h: 1 },
+  sparksPerDay: SPARKS_PER_DAY,
+  sparksCap: SPARKS_CAP,
+  manaPerDay: MANA_PER_DAY,
+  satDecay: SAT_DECAY,
+  duelCost: DUEL_COST,
+  coins: 1,
+};
+
+export const houseOf = (s: GameState): HouseDef | null => HOUSES.find((h) => h.key === s.house) ?? null;
+/** Liczby zależne od domu: tempo statystyk, iskry, mana, koszt pojedynku, dukaty. */
+export const perks = (s: GameState) => houseOf(s) ?? NO_HOUSE;
+/** Mnożnik dukatów z zaklęć i chowańców: pieczęcie razy premia domu. */
+export const coinMult = (s: GameState) => mult(s) * perks(s).coins;
+/** Mnożnik przyrostu danej statystyki z zaklęć i pojedynków: pieczęcie razy premia domu. */
+export const learnMult = (s: GameState, key: StatKey) => mult(s) * perks(s).stats[key];
+export const duelCost = (s: GameState) => perks(s).duelCost;
+
 export function power(s: GameState): number {
   const gear = GEAR.reduce((n, g) => n + g.tiers[s.gear[g.key]].bonus, 0);
   return Math.round((s.w + s.wo + s.h / 2) / 3 + gear);
@@ -87,12 +114,16 @@ export const duelChance = (p: number, opp: number) =>
 export const duelReach = (opp: number) => Math.ceil(opp / 1.24);
 
 /** Przyrost każdej z trzech statystyk za wygrany pojedynek. */
-export const duelGain = (opp: number, m: number) => Math.max(1, Math.round(opp * 0.02 * m));
+export const duelGain = (opp: number, m: number) => Math.max(1, Math.round(opp * 0.015 * m));
 
 export const spellGain = (diff: number, m: number) => Math.max(1, Math.round(diff * 0.04 * m));
 
-/** Zaklęcie lub przeciwnik poniżej połowy mocy gracza niczego już nie uczy. */
-export const teaches = (p: number, level: number) => level >= p * 0.5;
+/**
+ * Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy.
+ * Przy szczeblach co ok. 40% daje to zawsze co najmniej dwa pewne zaklęcia
+ * i dwóch pewnych przeciwników, którzy jeszcze podnoszą statystyki.
+ */
+export const teaches = (p: number, level: number) => level >= p * 0.4;
 
 export const assetLimit = (s: GameState) => 2 + Math.floor(Math.sqrt(s.w + s.h));
 
@@ -114,13 +145,13 @@ export const assetPrice = (s: GameState, a: AssetDef) =>
 export const assetRefund = (s: GameState, a: AssetDef) =>
   s.own[a.key] ? Math.round(a.price * Math.pow(1.15, s.own[a.key] - 1) * 0.5) : 0;
 /** Dzienny dochód z jednej sztuki, już z mnożnikiem pieczęci. */
-export const assetIncome = (s: GameState, a: AssetDef) => Math.round(a.income * mult(s));
+export const assetIncome = (s: GameState, a: AssetDef) => Math.round(a.income * coinMult(s));
 /** Po ilu dniach kolejna sztuka zarobi na siebie: jej cena podzielona przez dzienny dochód. */
 export const assetPayback = (s: GameState, a: AssetDef) => assetPrice(s, a) / assetIncome(s, a);
 /** Ile wypłat z chowańców zostało w tym semestrze. Koniec ostatniego dnia już nie płaci. */
 export const payoutsLeft = (s: GameState) => (s.over ? 0 : DAYS - s.day);
 export const dailyIncome = (s: GameState) =>
-  Math.round(ASSETS.reduce((sum, a) => sum + s.own[a.key] * a.income, 0) * mult(s));
+  Math.round(ASSETS.reduce((sum, a) => sum + s.own[a.key] * a.income, 0) * coinMult(s));
 
 /** Od którego semestru dany stopień sprzętu jest w sklepie. */
 export const tierSem = (tier: number) => (tier >= 6 ? 3 : tier >= 5 ? 2 : 1);
@@ -170,11 +201,10 @@ export function cast(s: GameState, rng: Rng): GameState {
       text: 'Woźny Krzywonos złapał cię na gorącym uczynku.',
     });
   }
-  const m = mult(s);
-  const coins = Math.round((d.diff * 1.5 + rng() * d.diff) * m);
+  const coins = Math.round((d.diff * 1.5 + rng() * d.diff) * coinMult(s));
   const ren = Math.max(1, Math.round(d.diff / 4));
-  const gain = teaches(p, d.diff) ? spellGain(d.diff, m) : 0;
   const key = (['w', 'wo', 'h'] as StatKey[])[Math.floor(rng() * 3)];
+  const gain = teaches(p, d.diff) ? spellGain(d.diff, learnMult(s, key)) : 0;
   const patch: Partial<GameState> = { mana, coins: s.coins + coins, renoma: s.renoma + ren };
   if (gain) patch[key] = s[key] + gain;
   return put(s, patch, `${d.name}: udane, +${coins} dukatów.`, {
@@ -187,7 +217,20 @@ export function cast(s: GameState, rng: Rng): GameState {
 }
 
 /** Porażka kosztuje iskrę, więc bez iskry w zapasie nie da się stanąć do walki. */
-export const canFight = (s: GameState) => !s.detention && !s.over && s.mana >= DUEL_COST && s.sparks >= 1;
+export const canFight = (s: GameState) => !s.detention && !s.over && s.mana >= duelCost(s) && s.sparks >= 1;
+
+/** Przyrosty trzech statystyk za wygraną z danym przeciwnikiem; dom może je różnicować. */
+export const duelGains = (s: GameState, opp: number): Record<StatKey, number> => ({
+  w: duelGain(opp, learnMult(s, 'w')),
+  wo: duelGain(opp, learnMult(s, 'wo')),
+  h: duelGain(opp, learnMult(s, 'h')),
+});
+
+export function duelGainText(g: Record<StatKey, number>): string {
+  return g.w === g.wo && g.wo === g.h
+    ? `Wiedza, Wola i Hart +${g.w}`
+    : `Wiedza +${g.w}, Wola +${g.wo}, Hart +${g.h}`;
+}
 
 export function fight(s: GameState, rng: Rng): GameState {
   const g = s.selD === -1 ? s.grudge : null;
@@ -195,7 +238,7 @@ export function fight(s: GameState, rng: Rng): GameState {
   const def = g ? { name: g.name, power: g.power } : DUELS[s.selD];
   const p = power(s);
   if (duelChance(p, def.power) === 0) return s;
-  const patch: Partial<GameState> = { mana: s.mana - DUEL_COST };
+  const patch: Partial<GameState> = { mana: s.mana - duelCost(s) };
   // Rewanż jest jednorazowy: po walce znika, a wybór się czyści, żeby kolejne
   // szybkie dotknięcie przycisku nie trafiło w innego przeciwnika.
   if (g) {
@@ -210,11 +253,13 @@ export function fight(s: GameState, rng: Rng): GameState {
       text: 'Lizanie ran kosztuje cię 1 iskrę.' + (g ? ' Rewanż przepadł.' : ''),
     });
   }
-  const gain = teaches(p, def.power) ? duelGain(def.power, mult(s)) : 0;
+  const gain = teaches(p, def.power) ? duelGains(s, def.power) : null;
   const ren = Math.max(1, Math.round(def.power / 10));
-  patch.w = s.w + gain;
-  patch.wo = s.wo + gain;
-  patch.h = s.h + gain;
+  if (gain) {
+    patch.w = s.w + gain.w;
+    patch.wo = s.wo + gain.wo;
+    patch.h = s.h + gain.h;
+  }
   patch.renoma = s.renoma + ren;
   if (g) patch.coins = s.coins + g.stake;
   return put(s, patch, `Pojedynek wygrany: ${def.name}.`, {
@@ -222,7 +267,7 @@ export function fight(s: GameState, rng: Rng): GameState {
     title: g ? 'Rewanż udany' : 'Wygrana',
     text:
       (g ? `+${g.stake} dukatów, ` : '') +
-      (gain ? `Wiedza, Wola i Hart +${gain}` : 'za słaby przeciwnik, niczego nie uczy') +
+      (gain ? duelGainText(gain) : 'za słaby przeciwnik, niczego nie uczy') +
       `, +${ren} renomy.`,
   });
 }
@@ -348,7 +393,7 @@ export function buyAsset(s: GameState, i: number): GameState {
     s,
     { coins: s.coins - assetPrice(s, a), own: { ...s.own, [a.key]: s.own[a.key] + 1 } },
     `Nowy nabytek: ${a.name}.`,
-    { ok: true, title: a.name, text: `Od jutra przynosi ${Math.round(a.income * mult(s))} dukatów dziennie.` },
+    { ok: true, title: a.name, text: `Od jutra przynosi ${assetIncome(s, a)} dukatów dziennie.` },
   );
 }
 
@@ -388,13 +433,14 @@ export function endDay(s: GameState, rng: Rng): GameState {
     );
   }
   const income = dailyIncome(s);
+  const pk = perks(s);
   return put(
     s,
     {
       day: s.day + 1,
-      sparks: Math.min(SPARKS_CAP, s.sparks + SPARKS_PER_DAY),
-      mana: Math.min(100, s.mana + MANA_PER_DAY),
-      sat: Math.max(0, s.sat - SAT_DECAY),
+      sparks: Math.min(Math.max(pk.sparksCap, s.sparks), s.sparks + pk.sparksPerDay),
+      mana: Math.min(100, s.mana + pk.manaPerDay),
+      sat: Math.max(0, s.sat - pk.satDecay),
       pending: s.pending + income,
       detention: false,
       risk: 5 + Math.floor(rng() * 26),
@@ -404,8 +450,41 @@ export function endDay(s: GameState, rng: Rng): GameState {
     {
       ok: true,
       title: `Dzień ${s.day + 1}`,
-      text: `+${SPARKS_PER_DAY} iskry, mana odpoczęła` + (income ? `, chowańce zarobiły ${income} dukatów.` : '.'),
+      text: `+${pk.sparksPerDay} iskry, mana odpoczęła` + (income ? `, chowańce zarobiły ${income} dukatów.` : '.'),
     },
+  );
+}
+
+/* ---------- dom i korepetycje ---------- */
+
+/** Dom wybiera się raz na semestr; później wybór jest zamknięty. */
+export function chooseHouse(s: GameState, key: HouseKey): GameState {
+  const h = HOUSES.find((x) => x.key === key);
+  if (!h || s.house || s.over) return s;
+  return put(s, { house: key }, `Wybrano dom na ten semestr: ${h.name}.`, {
+    ok: true,
+    title: h.name,
+    text: `${h.statsText}. ${h.perkText}.`,
+  });
+}
+
+/** O ile lekcja podniesie statystykę: 5% jej wysokości (z premią domu), co najmniej o 1. */
+export const lessonGain = (s: GameState, key: StatKey) =>
+  Math.max(1, Math.round(s[key] * LESSON_GAIN * perks(s).stats[key]));
+/** Cena lekcji rośnie ze statystyką i o 8% z każdą lekcją kupioną w tym semestrze. */
+export const lessonCost = (s: GameState, key: StatKey) =>
+  Math.round(s[key] * LESSON_PRICE * Math.pow(LESSON_GROWTH, s.lessons));
+export const canTrain = (s: GameState, key: StatKey) => !s.over && s.coins >= lessonCost(s, key);
+
+export function train(s: GameState, key: StatKey): GameState {
+  if (!canTrain(s, key)) return s;
+  const gain = lessonGain(s, key);
+  const cost = lessonCost(s, key);
+  return put(
+    s,
+    { coins: s.coins - cost, [key]: s[key] + gain, lessons: s.lessons + 1 },
+    `Korepetycje: ${STAT_NAMES[key]} +${gain} za ${cost} dukatów.`,
+    { ok: true, title: 'Korepetycje', text: `${STAT_NAMES[key]} +${gain}. Następna lekcja będzie droższa.` },
   );
 }
 

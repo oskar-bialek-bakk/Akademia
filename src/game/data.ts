@@ -1,4 +1,4 @@
-import type { AssetKey, GearKey } from './types';
+import type { AssetKey, GearKey, HouseKey, StatKey } from './types';
 
 export const DAYS = 20;
 export const DUEL_COST = 25;
@@ -6,7 +6,7 @@ export const SPARKS_PER_DAY = 3;
 export const SPARKS_CAP = 8;
 export const MANA_PER_DAY = 40;
 export const SAT_DECAY = 6;
-export const SEAL_BONUS = 0.05;
+export const SEAL_BONUS = 0.03;
 /** Poniżej tej renomy opiekun roku chroni przed zaczepkami w karczmie. */
 export const PROTECTED_BELOW = 40;
 
@@ -16,6 +16,7 @@ export interface SpellDef {
   cost: number;
 }
 
+/** Od 52 w górę trudność rośnie o ok. 40% na szczebel, żeby zawsze było co najmniej jedno zaklęcie, które jeszcze uczy. */
 export const SPELLS: SpellDef[] = [
   { name: 'Iskierka na knot', diff: 3, cost: 5 },
   { name: 'Podgrzanie herbaty', diff: 6, cost: 8 },
@@ -29,10 +30,14 @@ export const SPELLS: SpellDef[] = [
   { name: 'Przywołanie chochlika', diff: 160, cost: 35 },
   { name: 'Pojedynek z prefektem', diff: 230, cost: 45 },
   { name: 'Rytuał na dachu wieży', diff: 330, cost: 60 },
-  { name: 'Zamiana rektora w ropuchę', diff: 520, cost: 70 },
-  { name: 'Kradzież księżycowego blasku', diff: 900, cost: 80 },
-  { name: 'Rozmowa z duchem założyciela', diff: 1600, cost: 90 },
-  { name: 'Przestawienie Krzywej Wieży', diff: 2800, cost: 100 },
+  { name: 'Zamiana rektora w ropuchę', diff: 460, cost: 66 },
+  { name: 'Deszcz żab nad dziedzińcem', diff: 640, cost: 72 },
+  { name: 'Kradzież księżycowego blasku', diff: 900, cost: 78 },
+  { name: 'Zatrzymanie zegara na wieży', diff: 1250, cost: 84 },
+  { name: 'Rozmowa z duchem założyciela', diff: 1750, cost: 90 },
+  { name: 'Otwarcie siódmej piwnicy', diff: 2450, cost: 94 },
+  { name: 'Przestawienie Krzywej Wieży', diff: 3400, cost: 98 },
+  { name: 'Wyprostowanie Krzywej Wieży', diff: 4700, cost: 100 },
 ];
 
 export interface DuelDef {
@@ -42,18 +47,24 @@ export interface DuelDef {
 
 export const DUELS: DuelDef[] = [
   { name: 'Kukła treningowa', power: 5 },
-  { name: 'Pierwszak z ławki obok', power: 9 },
-  { name: 'Kujon z biblioteki', power: 15 },
-  { name: 'Pałkarz drużyny mioteł', power: 24 },
-  { name: 'Drugoroczny zawadiaka', power: 38 },
-  { name: 'Prymuska z trzeciego roku', power: 58 },
-  { name: 'Asystent alchemika', power: 88 },
-  { name: 'Prefekt nocnej warty', power: 135 },
-  { name: 'Mistrz klubu pojedynków', power: 200 },
-  { name: 'Czeladnik zaklinacza', power: 300 },
-  { name: 'Opiekun roku', power: 450 },
-  { name: 'Widmo dawnego rektora', power: 900 },
-  { name: 'Dziekan we własnej osobie', power: 1800 },
+  { name: 'Pierwszak z ławki obok', power: 8 },
+  { name: 'Kujon z biblioteki', power: 12 },
+  { name: 'Pałkarz drużyny mioteł', power: 18 },
+  { name: 'Drugoroczny zawadiaka', power: 26 },
+  { name: 'Prymuska z trzeciego roku', power: 38 },
+  { name: 'Kapitan drużyny mioteł', power: 54 },
+  { name: 'Asystent alchemika', power: 76 },
+  { name: 'Bibliotekarka z uciszaczem', power: 106 },
+  { name: 'Prefekt nocnej warty', power: 150 },
+  { name: 'Mistrz klubu pojedynków', power: 210 },
+  { name: 'Woźny Krzywonos', power: 295 },
+  { name: 'Czeladnik zaklinacza', power: 410 },
+  { name: 'Opiekun roku', power: 575 },
+  { name: 'Gargulec z dachu wieży', power: 800 },
+  { name: 'Widmo dawnego rektora', power: 1120 },
+  { name: 'Dziekan we własnej osobie', power: 1570 },
+  { name: 'Rektor w złym humorze', power: 2200 },
+  { name: 'Smok z herbu akademii', power: 3100 },
 ];
 
 export interface GearTier {
@@ -157,9 +168,90 @@ export const ELIXIRS: ElixirDef[] = [
 export const OLDER_STUDENTS = ['Gerwazy Kieł', 'Amelia Cierń', 'Protazy Żuk', 'Kordula Mgła'];
 
 export const RIVALS: { name: string; start: number; rate: number }[] = [
-  { name: 'Bazyli Mruk', start: 4, rate: 14 },
-  { name: 'Hortensja Wężyk', start: 2, rate: 24 },
-  { name: 'Teofil Sadza', start: 6, rate: 7 },
+  { name: 'Bazyli Mruk', start: 4, rate: 18 },
+  { name: 'Hortensja Wężyk', start: 2, rate: 30 },
+  { name: 'Teofil Sadza', start: 6, rate: 9 },
 ];
 
 export const STAT_NAMES = { w: 'Wiedza', wo: 'Wola', h: 'Hart' } as const;
+
+/**
+ * Domy akademii. Dom wybiera się na początku każdego semestru i obowiązuje do
+ * jego końca. Każdy zmienia tempo wzrostu statystyk i daje jedną stałą premię.
+ */
+export interface HouseDef {
+  key: HouseKey;
+  name: string;
+  motto: string;
+  /** Mnożniki przyrostu statystyk z zaklęć, pojedynków i korepetycji. */
+  stats: Record<StatKey, number>;
+  statsText: string;
+  perkText: string;
+  sparksPerDay: number;
+  sparksCap: number;
+  manaPerDay: number;
+  satDecay: number;
+  duelCost: number;
+  /** Mnożnik dukatów z zaklęć i chowańców. */
+  coins: number;
+}
+
+const BASE_HOUSE = {
+  sparksPerDay: SPARKS_PER_DAY,
+  sparksCap: SPARKS_CAP,
+  manaPerDay: MANA_PER_DAY,
+  satDecay: SAT_DECAY,
+  duelCost: DUEL_COST,
+  coins: 1,
+};
+
+export const HOUSES: HouseDef[] = [
+  {
+    ...BASE_HOUSE,
+    key: 'puchacz',
+    name: 'Dom Puchacza',
+    motto: 'Nocne czytanie i świeca do rana.',
+    stats: { w: 1.5, wo: 1, h: 1 },
+    statsText: 'Wiedza rośnie o połowę szybciej',
+    perkText: 'Mana wraca o 55 dziennie zamiast 40',
+    manaPerDay: 55,
+  },
+  {
+    ...BASE_HOUSE,
+    key: 'salamandra',
+    name: 'Dom Salamandry',
+    motto: 'Najpierw pojedynek, potem pytania.',
+    stats: { w: 1, wo: 1.5, h: 1 },
+    statsText: 'Wola rośnie o połowę szybciej',
+    perkText: 'Pojedynek kosztuje 20 many zamiast 25',
+    duelCost: 20,
+  },
+  {
+    ...BASE_HOUSE,
+    key: 'jez',
+    name: 'Dom Jeża',
+    motto: 'Co nas nie przesyci, to nas wzmocni.',
+    stats: { w: 1, wo: 1, h: 1.5 },
+    statsText: 'Hart rośnie o połowę szybciej',
+    perkText: '+1 iskra dziennie (4 zamiast 3), zapas do 9, a przesycenie spada o 9 dziennie zamiast 6',
+    sparksPerDay: SPARKS_PER_DAY + 1,
+    sparksCap: SPARKS_CAP + 1,
+    satDecay: 9,
+  },
+  {
+    ...BASE_HOUSE,
+    key: 'wydra',
+    name: 'Dom Wydry',
+    motto: 'Każdy dukat lubi towarzystwo.',
+    stats: { w: 1.15, wo: 1.15, h: 1.15 },
+    statsText: 'Wszystkie statystyki rosną o 15% szybciej',
+    perkText: '+20% dukatów z zaklęć i chowańców',
+    coins: 1.2,
+  },
+];
+
+/** Korepetycje: lekcja podnosi statystykę o 5% (co najmniej o 1), a każda kolejna w semestrze jest droższa o 8%. */
+export const LESSON_GAIN = 0.05;
+/** Cena lekcji to wysokość statystyki razy ten mnożnik. */
+export const LESSON_PRICE = 3;
+export const LESSON_GROWTH = 1.08;

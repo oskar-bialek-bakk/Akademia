@@ -22,6 +22,38 @@ function PickCard({ row, onPick }: { row: V.PickRow; onPick: () => void }) {
   );
 }
 
+/** Ekran wyboru domu na początku semestru. Wybór jest zamknięty do końca semestru. */
+export function HousePicker({ s, act }: { s: GameState; act: Act }) {
+  return (
+    <section class="screen">
+      <div class="screen-head">
+        <h2 class="h2">Wybierz dom na semestr {s.sem}</h2>
+        <p class="muted">
+          Dom zmienia tempo wzrostu statystyk i daje jedną stałą premię. Wybór obowiązuje do końca semestru, a w
+          kolejnym możesz spróbować innego.
+        </p>
+      </div>
+      <div class="grid">
+        {V.houseCards().map((h) => (
+          <div class="card stack house">
+            <div class="row-text">
+              <span class="card-name">{h.name}</span>
+              <span class="muted small">{h.motto}</span>
+            </div>
+            <ul class="house-perks">
+              <li>{h.stats}</li>
+              <li>{h.perk}</li>
+            </ul>
+            <button class="btn-gold" onClick={() => act((x) => G.chooseHouse(x, h.key))}>
+              Wybieram {h.name}
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function Spells({ s, act }: { s: GameState; act: Act }) {
   return (
     <section class="screen">
@@ -48,7 +80,7 @@ export function Duels({ s, act }: { s: GameState; act: Act }) {
       <div class="screen-head">
         <h2 class="h2">Pojedynki</h2>
         <p class="muted">
-          Pojedynek kosztuje 25 many i nie daje dukatów, ale wygrana podnosi naraz Wiedzę, Wolę i Hart. Twoja moc jest
+          Pojedynek kosztuje {G.duelCost(s)} many i nie daje dukatów, ale wygrana podnosi naraz Wiedzę, Wolę i Hart. Twoja moc jest
           mnożona przez los od 0,75 do 1,25, więc faworyt też czasem przegrywa. Porażka kosztuje 1 iskrę, dlatego bez
           iskry w zapasie nie staniesz do walki.
         </p>
@@ -78,7 +110,7 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
       <div class="card stack">
         <div class="meter">
           <div class="meter-row">
-            <span>Przesycenie, samo spada o 6 dziennie</span>
+            <span>Przesycenie, samo spada o {G.perks(s).satDecay} dziennie</span>
             <span class="rose strong">{s.sat}%</span>
           </div>
           <div class="bar bar-thin">
@@ -137,6 +169,21 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
           </div>
         ))}
       </div>
+      <h3 class="h3">Korepetycje</h3>
+      <p class="muted small">Lekcja za dukaty podnosi statystykę o 5%. Każda kolejna w semestrze jest droższa o 8%.</p>
+      <div class="grid">
+        {V.lessonRows(s).map((l) => (
+          <div class="card row">
+            <div class="row-text">
+              <span class="card-name">{l.name}</span>
+              <span class="muted small">{l.info}</span>
+            </div>
+            <button class="btn-gold btn-price" disabled={l.disabled} onClick={() => act((x) => G.train(x, l.key))}>
+              {l.price}
+            </button>
+          </div>
+        ))}
+      </div>
       <h3 class="h3">Chowańce i uprawy</h3>
       <p class="muted small">Zarabiają co dzień. Każda kolejna sztuka drożeje, a sprzedaż zwraca połowę ceny.</p>
       <SlotsCard s={s} />
@@ -192,6 +239,7 @@ function SlotsCard({ s }: { s: GameState }) {
 export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; reset: () => void; saved: boolean }) {
   const { s } = p;
   const pct = Math.round((G.mult(s) - 1) * 100);
+  const house = G.houseOf(s);
   return (
     <section class="screen">
       <div class="screen-head">
@@ -200,6 +248,16 @@ export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; re
           Semestr {s.sem} · {G.place(s)}. miejsce w roczniku · rekord: {s.best} renomy
         </p>
       </div>
+      {house && (
+        <div class="card stack">
+          <div class="row-text">
+            <span class="card-name">{house.name}</span>
+            <span class="muted small">
+              {house.statsText}. {house.perkText}.
+            </span>
+          </div>
+        </div>
+      )}
       <p class="card is-gold">
         Pieczęcie dziekana: {s.seals} (+{pct}% dukatów i nauki)
       </p>

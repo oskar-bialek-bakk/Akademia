@@ -7,6 +7,16 @@ export const SPARKS_CAP = 8;
 export const MANA_PER_DAY = 40;
 export const SAT_DECAY = 6;
 export const SEAL_BONUS = 0.03;
+/** O tyle rośnie wymagana moc zaklęć i przeciwników z każdym kolejnym semestrem. Nagrody zostają bez zmian. */
+export const SEMESTER_DIFFICULTY = 0.08;
+/** Sesja egzaminacyjna: tyle ostatnich dni semestru ma premię do dukatów i renomy z zaklęć. */
+export const SESSION_DAYS = 3;
+export const SESSION_BONUS = 1.5;
+/** Zaklęcie dnia i przeciwnik dnia dają tyle razy więcej. */
+export const EVENT_BONUS = 2;
+/** Mnożniki cen w dniu promocji w karczmie i w dniu otwartym korepetycji. */
+export const TAVERN_SALE = 0.5;
+export const TUTOR_SALE = 0.7;
 /** Poniżej tej renomy opiekun roku chroni przed zaczepkami w karczmie. */
 export const PROTECTED_BELOW = 40;
 

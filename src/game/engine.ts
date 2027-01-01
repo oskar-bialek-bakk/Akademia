@@ -4,6 +4,7 @@ import {
   DUELS,
   DUEL_COST,
   ELIXIRS,
+  EVENT_BONUS,
   GEAR,
   HOUSES,
   LESSON_GAIN,
@@ -15,24 +16,32 @@ import {
   RIVALS,
   SAT_DECAY,
   SEAL_BONUS,
+  SEMESTER_DIFFICULTY,
+  SESSION_BONUS,
+  SESSION_DAYS,
   SPARKS_CAP,
   SPARKS_PER_DAY,
   SPELLS,
   STAT_NAMES,
+  TAVERN_SALE,
+  TUTOR_SALE,
   type AssetDef,
   type HouseDef,
 } from './data';
-import type { GameState, HouseKey, Notice, Rng, StatKey, Tab } from './types';
+import type { DayEvent, EventKind, GameState, HouseKey, Notice, Rng, StatKey, Tab, Track } from './types';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
 /* ---------- stan początkowy ---------- */
 
-export function fresh(sem = 1, best = 0, seals = 0): GameState {
+export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): GameState {
   const k = 1 + 0.6 * (sem - 1);
   return {
     house: null,
     lessons: 0,
+    event: null,
+    track: { p: [], r: [] },
+    prev,
     sem,
     best,
     seals,
@@ -94,6 +103,41 @@ export const coinMult = (s: GameState) => mult(s) * perks(s).coins;
 /** Mnożnik przyrostu danej statystyki z zaklęć i pojedynków: pieczęcie razy premia domu. */
 export const learnMult = (s: GameState, key: StatKey) => mult(s) * perks(s).stats[key];
 export const duelCost = (s: GameState) => perks(s).duelCost;
+
+/** Mnożnik wymaganej mocy w tym semestrze: z każdym kolejnym zaklęcia i przeciwnicy są o 8% trudniejsi. */
+export const difficulty = (s: GameState) => 1 + SEMESTER_DIFFICULTY * (s.sem - 1);
+/** Trudność zaklęcia w tym semestrze. Nagrody liczą się nadal od trudności bazowej. */
+export const spellDiff = (s: GameState, i: number) => Math.round(SPELLS[i].diff * difficulty(s));
+export const duelPower = (s: GameState, i: number) => Math.round(DUELS[i].power * difficulty(s));
+
+/** Sesja egzaminacyjna: ostatnie dni semestru z premią do dukatów i renomy z zaklęć. */
+export const inSession = (s: GameState) => !s.over && s.day > DAYS - SESSION_DAYS;
+export const sessionMult = (s: GameState) => (inSession(s) ? SESSION_BONUS : 1);
+
+export const eventOn = (s: GameState, kind: EventKind) => s.event?.kind === kind;
+/** Czy to zaklęcie (albo ten przeciwnik) jest dziś wyróżnione. */
+export const isDaily = (s: GameState, kind: 'spell' | 'duel', index: number) =>
+  s.event?.kind === kind && s.event.index === index;
+
+/**
+ * Losuje wydarzenie na nowy dzień. Zaklęcie i przeciwnik dnia są wybierani
+ * spośród tych, które gracz ma w zasięgu i które jeszcze uczą, żeby
+ * wyróżnienie zawsze dało się wykorzystać.
+ */
+export function rollEvent(s: GameState, rng: Rng): DayEvent {
+  const p = power(s);
+  const r = rng();
+  const pick = (candidates: number[]) => (candidates.length ? candidates[Math.floor(rng() * candidates.length)] : 0);
+  if (r < 0.35) {
+    const ok = SPELLS.map((_, i) => i).filter((i) => spellChance(p, spellDiff(s, i)) > 0 && teaches(p, spellDiff(s, i)));
+    return { kind: 'spell', index: pick(ok) };
+  }
+  if (r < 0.6) {
+    const ok = DUELS.map((_, i) => i).filter((i) => duelChance(p, duelPower(s, i)) > 0 && teaches(p, duelPower(s, i)));
+    return { kind: 'duel', index: pick(ok) };
+  }
+  return { kind: r < 0.74 ? 'tavern' : r < 0.87 ? 'janitor' : 'tutor', index: 0 };
+}
 
 export function power(s: GameState): number {
   const gear = GEAR.reduce((n, g) => n + g.tiers[s.gear[g.key]].bonus, 0);
@@ -160,7 +204,7 @@ export const bribeCost = (s: GameState) => 10 + Math.round(s.renoma * 0.6);
 export const herbsCost = (s: GameState) => 15 + Math.round(s.renoma / 20);
 export const fullCost = (s: GameState) => 60 + Math.round(s.renoma / 6);
 export const elixirPrice = (s: GameState, i: number) =>
-  Math.round(ELIXIRS[i].price * (1 + s.sat / 50));
+  Math.max(1, Math.round(ELIXIRS[i].price * (1 + s.sat / 50) * (eventOn(s, 'tavern') ? TAVERN_SALE : 1)));
 export const elixirMana = (s: GameState, i: number) =>
   Math.round(ELIXIRS[i].mana * (1 - s.sat / 150));
 export const sealsFor = (renoma: number) => Math.floor(Math.sqrt(renoma / 40));
@@ -190,21 +234,31 @@ export const selectDuel = (s: GameState, i: number): GameState =>
 
 export function cast(s: GameState, rng: Rng): GameState {
   const d = SPELLS[s.sel];
+  const diff = spellDiff(s, s.sel);
   const p = power(s);
-  const ch = spellChance(p, d.diff);
+  const ch = spellChance(p, diff);
   if (s.detention || s.over || s.mana < d.cost || ch === 0) return s;
   const mana = s.mana - d.cost;
   if (rng() * 100 >= ch) {
+    if (eventOn(s, 'janitor')) {
+      return put(s, { mana }, `${d.name}: nie wyszło, ale woźny ma wolne.`, {
+        ok: false,
+        title: 'Nie wyszło',
+        text: 'Woźny ma dziś wolne, więc obyło się bez szlabanu.',
+      });
+    }
     return put(s, { mana, detention: true }, `${d.name}: wpadka i szlaban.`, {
       ok: false,
       title: 'Wpadka',
       text: 'Woźny Krzywonos złapał cię na gorącym uczynku.',
     });
   }
-  const coins = Math.round((d.diff * 1.5 + rng() * d.diff) * coinMult(s));
-  const ren = Math.max(1, Math.round(d.diff / 4));
+  // Nagrody liczą się od trudności bazowej, więc rosnąca trudność semestrów ich nie zawyża.
+  const daily = isDaily(s, 'spell', s.sel) ? EVENT_BONUS : 1;
+  const coins = Math.round((d.diff * 1.5 + rng() * d.diff) * coinMult(s) * sessionMult(s) * daily);
+  const ren = Math.max(1, Math.round((d.diff / 4) * sessionMult(s)));
   const key = (['w', 'wo', 'h'] as StatKey[])[Math.floor(rng() * 3)];
-  const gain = teaches(p, d.diff) ? spellGain(d.diff, learnMult(s, key)) : 0;
+  const gain = teaches(p, diff) ? spellGain(d.diff, learnMult(s, key) * daily) : 0;
   const patch: Partial<GameState> = { mana, coins: s.coins + coins, renoma: s.renoma + ren };
   if (gain) patch[key] = s[key] + gain;
   return put(s, patch, `${d.name}: udane, +${coins} dukatów.`, {
@@ -220,10 +274,10 @@ export function cast(s: GameState, rng: Rng): GameState {
 export const canFight = (s: GameState) => !s.detention && !s.over && s.mana >= duelCost(s) && s.sparks >= 1;
 
 /** Przyrosty trzech statystyk za wygraną z danym przeciwnikiem; dom może je różnicować. */
-export const duelGains = (s: GameState, opp: number): Record<StatKey, number> => ({
-  w: duelGain(opp, learnMult(s, 'w')),
-  wo: duelGain(opp, learnMult(s, 'wo')),
-  h: duelGain(opp, learnMult(s, 'h')),
+export const duelGains = (s: GameState, opp: number, bonus = 1): Record<StatKey, number> => ({
+  w: duelGain(opp, learnMult(s, 'w') * bonus),
+  wo: duelGain(opp, learnMult(s, 'wo') * bonus),
+  h: duelGain(opp, learnMult(s, 'h') * bonus),
 });
 
 export function duelGainText(g: Record<StatKey, number>): string {
@@ -235,7 +289,11 @@ export function duelGainText(g: Record<StatKey, number>): string {
 export function fight(s: GameState, rng: Rng): GameState {
   const g = s.selD === -1 ? s.grudge : null;
   if (!canFight(s) || s.selD === null || (s.selD === -1 && !g)) return s;
-  const def = g ? { name: g.name, power: g.power } : DUELS[s.selD];
+  // `power` to moc do pokonania w tym semestrze, `base` to moc bazowa, od której liczą się nagrody.
+  const def = g
+    ? { name: g.name, power: g.power, base: g.power }
+    : { name: DUELS[s.selD].name, power: duelPower(s, s.selD), base: DUELS[s.selD].power };
+  const daily = !g && isDaily(s, 'duel', s.selD) ? EVENT_BONUS : 1;
   const p = power(s);
   if (duelChance(p, def.power) === 0) return s;
   const patch: Partial<GameState> = { mana: s.mana - duelCost(s) };
@@ -253,8 +311,8 @@ export function fight(s: GameState, rng: Rng): GameState {
       text: 'Lizanie ran kosztuje cię 1 iskrę.' + (g ? ' Rewanż przepadł.' : ''),
     });
   }
-  const gain = teaches(p, def.power) ? duelGains(s, def.power) : null;
-  const ren = Math.max(1, Math.round(def.power / 10));
+  const gain = teaches(p, def.power) ? duelGains(s, def.base, daily) : null;
+  const ren = Math.max(1, Math.round(def.base / 10));
   if (gain) {
     patch.w = s.w + gain.w;
     patch.wo = s.wo + gain.wo;
@@ -420,6 +478,9 @@ export function collect(s: GameState): GameState {
 
 export function endDay(s: GameState, rng: Rng): GameState {
   if (s.over) return s;
+  const track: Track = { p: [...s.track.p], r: [...s.track.r] };
+  track.p[s.day - 1] = power(s);
+  track.r[s.day - 1] = s.renoma;
   const rivals = s.rivals.map((r) => ({
     ...r,
     renoma: Math.round(r.renoma + r.rate * (1 + s.day * 0.45) * (0.6 + rng() * 0.8)),
@@ -427,7 +488,7 @@ export function endDay(s: GameState, rng: Rng): GameState {
   if (s.day >= DAYS) {
     return put(
       s,
-      { over: true, detention: false, rivals, best: Math.max(s.best, s.renoma), earned: sealsFor(s.renoma) },
+      { over: true, detention: false, rivals, track, event: null, best: Math.max(s.best, s.renoma), earned: sealsFor(s.renoma) },
       `Koniec semestru. Wynik: ${s.renoma} renomy.`,
       null,
     );
@@ -445,6 +506,8 @@ export function endDay(s: GameState, rng: Rng): GameState {
       detention: false,
       risk: 5 + Math.floor(rng() * 26),
       rivals,
+      track,
+      event: rollEvent(s, rng),
     },
     null,
     {
@@ -473,7 +536,7 @@ export const lessonGain = (s: GameState, key: StatKey) =>
   Math.max(1, Math.round(s[key] * LESSON_GAIN * perks(s).stats[key]));
 /** Cena lekcji rośnie ze statystyką i o 8% z każdą lekcją kupioną w tym semestrze. */
 export const lessonCost = (s: GameState, key: StatKey) =>
-  Math.round(s[key] * LESSON_PRICE * Math.pow(LESSON_GROWTH, s.lessons));
+  Math.round(s[key] * LESSON_PRICE * Math.pow(LESSON_GROWTH, s.lessons) * (eventOn(s, 'tutor') ? TUTOR_SALE : 1));
 export const canTrain = (s: GameState, key: StatKey) => !s.over && s.coins >= lessonCost(s, key);
 
 export function train(s: GameState, key: StatKey): GameState {
@@ -491,5 +554,5 @@ export function train(s: GameState, key: StatKey): GameState {
 /** Nowy semestr: zostają pieczęcie i rekord, reszta wraca do stanu początkowego. */
 export function newSemester(s: GameState): GameState {
   if (!s.over) return s;
-  return fresh(s.sem + 1, s.best, s.seals + s.earned);
+  return fresh(s.sem + 1, s.best, s.seals + s.earned, s.track);
 }

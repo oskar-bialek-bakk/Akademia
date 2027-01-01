@@ -3,6 +3,19 @@ export type StatKey = 'w' | 'wo' | 'h';
 export type GearKey = 'wand' | 'robe' | 'amulet' | 'hat';
 export type AssetKey = 'sowa' | 'grzadka' | 'kociol' | 'szklarnia';
 export type HouseKey = 'puchacz' | 'salamandra' | 'jez' | 'wydra';
+export type EventKind = 'spell' | 'duel' | 'tavern' | 'janitor' | 'tutor';
+
+/** Wydarzenie dnia. `index` wskazuje zaklęcie albo przeciwnika dnia; dla pozostałych rodzajów jest zerem. */
+export interface DayEvent {
+  kind: EventKind;
+  index: number;
+}
+
+/** Moc i renoma na koniec kolejnych dni semestru (pozycja 0 to dzień 1). */
+export interface Track {
+  p: number[];
+  r: number[];
+}
 
 /** Starszy rocznik z karczmy, z którym można się jeszcze policzyć w Pojedynkach. */
 export interface Grudge {
@@ -34,6 +47,12 @@ export interface GameState {
   house: HouseKey | null;
   /** Ile korepetycji kupiono w tym semestrze (każda kolejna jest droższa). */
   lessons: number;
+  /** Dzisiejsze wydarzenie; pierwszy dzień semestru go nie ma. */
+  event: DayEvent | null;
+  /** Przebieg bieżącego semestru dzień po dniu. */
+  track: Track;
+  /** Przebieg poprzedniego semestru, do porównań w Kronice. */
+  prev: Track | null;
   /** Numer semestru, liczony od 1. */
   sem: number;
   /** Najlepsza renoma z zakończonych semestrów. */

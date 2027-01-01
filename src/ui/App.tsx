@@ -4,7 +4,7 @@ import * as G from '../game/engine';
 import type { GameState, Tab } from '../game/types';
 import * as V from '../game/view';
 import { Icon, type IconName } from './icons';
-import { Chronicle, Duels, HousePicker, Spells, Tavern, Workshop } from './screens';
+import { Chronicle, Duels, HousePicker, Spells, Tavern, TodayCard, Workshop } from './screens';
 import { useGame } from './useGame';
 
 const rng = Math.random;
@@ -29,13 +29,10 @@ export function App() {
       <Header s={s} locked={picking} onEndDay={() => act((x) => G.endDay(x, rng))} />
       <main class="scroll" ref={mainRef}>
         <div class="wrap columns">
-          {/*
-            Na telefonie pasek akcji z echem jest na Dziedzińcu schowany, więc tam wynik pokazuje baner.
-            Gdy czekają zbiory do odebrania, wystarcza ich komunikat: dwa naraz spychałyby kafle poza ekran.
-          */}
+          {/* Baner z wynikiem akcji jest tam, gdzie nie ma paska akcji. Na Dziedzińcu wynik pokazuje karta „Dziś". */}
           <Notices
             s={s}
-            banner={picking ? 'never' : !bar ? 'always' : home && !s.pending ? 'narrow' : 'never'}
+            banner={!picking && !bar ? 'always' : 'never'}
             act={act}
             saved={saved}
             lostSave={lostSave}
@@ -154,13 +151,14 @@ function Notices({
   onDismissLostSave,
 }: {
   s: GameState;
-  banner: 'always' | 'narrow' | 'never';
+  banner: 'always' | 'never';
   act: (fn: (s: GameState) => GameState) => void;
   saved: boolean;
   lostSave: boolean;
   onDismissLostSave: () => void;
 }) {
   const pl = G.place(s);
+  const cmp = s.over ? V.comparison(s) : null;
   return (
     <div class="notices">
       {!saved && (
@@ -191,6 +189,7 @@ function Notices({
             Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +3% dukatów i nauki.
             Statystyki, sprzęt i dukaty przepadają.
           </p>
+          {cmp && <p class="soft">{cmp.text}</p>}
           <button class="btn-gold btn-tall" onClick={() => act(G.newSemester)}>
             Zacznij nowy semestr
           </button>
@@ -213,8 +212,8 @@ function Notices({
           </div>
         </section>
       )}
-      {banner !== 'never' && s.last && (
-        <div class={`notice ${s.last.ok ? 'is-good' : 'is-bad'} ${banner === 'narrow' ? 'hide-wide' : ''}`} role="status">
+      {banner === 'always' && s.last && (
+        <div class={`notice ${s.last.ok ? 'is-good' : 'is-bad'}`} role="status">
           <strong class="notice-title">{s.last.title}</strong>
           <span>{s.last.text}</span>
         </div>
@@ -236,6 +235,7 @@ function Hub({ s, go }: { s: GameState; go: (t: Tab) => void }) {
   const h = V.hints(s);
   return (
     <>
+      <TodayCard s={s} />
       <section class="goal">
         <span class="overline gold">Następny cel</span>
         <div class="goal-row">

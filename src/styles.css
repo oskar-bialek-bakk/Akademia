@@ -103,6 +103,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .notice-title { font: 600 17px var(--serif); }
 .notice.is-good .notice-title { color: var(--mint); }
 .notice.is-bad .notice-title { color: var(--rose); }
+.notice .btn-ghost { align-self: flex-start; margin-top: 8px; }
 .harvest { padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--panel); border: 1px dashed var(--gold); display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .harvest .btn-gold { flex: none; }
 
@@ -130,7 +131,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); o
 .card { padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; font-size: 14px; }
 .card.is-gold { border-color: var(--gold); background: rgba(230, 180, 80, 0.08); color: var(--text); }
 .card.row { display: flex; align-items: center; gap: 12px; }
-.card.stack { display: flex; flex-direction: column; gap: 10px; }
+.card.stack, .stack { display: flex; flex-direction: column; gap: 10px; }
 .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .meter { display: flex; flex-direction: column; gap: 6px; }
 .meter-row { display: flex; justify-content: space-between; gap: 12px; }

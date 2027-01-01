@@ -34,7 +34,7 @@ export function botStep(s: GameState, rng: Rng, style: Style): GameState {
     for (let i = ASSETS.length - 1; i >= 0; i--) if (G.canBuyAsset(s, i)) return G.buyAsset(s, i);
   }
   const p = G.power(s);
-  if (style === 'mixed' && s.mana >= 25 && s.coins > 60) {
+  if (style === 'mixed' && G.canFight(s) && s.coins > 60) {
     let best = -2;
     if (s.grudge && G.duelChance(p, s.grudge.power) >= 70) best = -1;
     else DUELS.forEach((d, i) => G.duelChance(p, d.power) >= 80 && (best = i));

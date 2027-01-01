@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DUELS, DUEL_COST, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
+import { actionBar } from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
 const always = (x: number) => () => x;
@@ -76,6 +77,24 @@ describe('pojedynki i rewanż', () => {
     const lose = G.fight(stronger, always(0));
     expect(lose.sparks).toBe(stronger.sparks - 1);
     expect(lose.w).toBe(stronger.w);
+  });
+
+  it('bez iskry w zapasie nie da się walczyć, więc porażka zawsze kosztuje', () => {
+    const s = G.selectDuel({ ...G.fresh(), sparks: 0 }, 0);
+    expect(G.canFight(s)).toBe(false);
+    expect(G.fight(s, always(0.99))).toBe(s);
+    expect(actionBar(s, 'duel').disabled).toBe(true);
+    expect(actionBar(s, 'duel').echo).toContain('iskry');
+    expect(actionBar({ ...s, sparks: 1 }, 'duel').disabled).toBe(false);
+  });
+
+  it('pasek akcji podaje powód wyłączenia także wtedy, gdy wisi stary komunikat', () => {
+    const last = { ok: false, title: 'Przegrana', text: 'Lizanie ran kosztuje cię 1 iskrę.' };
+    const noSparks = G.selectDuel({ ...G.fresh(), sparks: 0, last }, 0);
+    expect(actionBar(noSparks, 'duel').echo).toBe('Przegrana. Pojedynek wymaga 1 iskry w zapasie.');
+    const noMana = G.selectSpell({ ...G.fresh(), mana: 0, last: { ok: true, title: 'Udało się', text: '+6 dukatów.' } }, 0);
+    expect(actionBar(noMana, 'spell').echo).toBe('Udało się. Za mało many. Karczma albo nowy dzień.');
+    expect(actionBar({ ...noMana, mana: 100 }, 'spell').echo).toBe('Udało się: +6 dukatów.');
   });
 
   it('wygrany rewanż wypłaca stawkę i znika, a wybór się czyści', () => {

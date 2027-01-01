@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import * as G from '../src/game/engine';
-import { SAVE_KEY, SAVE_VERSION, clear, exportCode, importCode, load, parse, sanitize, save, serialize } from '../src/game/save';
+import {
+  BACKUP_KEY,
+  SAVE_KEY,
+  SAVE_VERSION,
+  clear,
+  clearBackup,
+  exportCode,
+  importCode,
+  load,
+  open,
+  parse,
+  readBackup,
+  sanitize,
+  save,
+  serialize,
+} from '../src/game/save';
 import type { GameState } from '../src/game/types';
 import { botStep, seeded } from './helpers';
 
@@ -55,6 +70,46 @@ describe('zapis w pamięci przeglądarki', () => {
     save(G.fresh(), store);
     clear(store);
     expect(load(store)).toBeNull();
+  });
+});
+
+describe('zapis nie do odczytania', () => {
+  it('zapis z nowszej wersji gry trafia do kopii, zanim nadpisze go nowa gra', () => {
+    const store = memoryStore();
+    const s = midGame();
+    const newer = serialize(s).replace(`"v":${SAVE_VERSION}`, `"v":${SAVE_VERSION + 1}`);
+    store.data.set(SAVE_KEY, newer);
+
+    const opened = open(store);
+    expect(opened).toEqual({ state: null, unreadable: true });
+    expect(store.data.get(BACKUP_KEY)).toBe(newer);
+
+    // stara wersja gry zaczyna od nowa i zapisuje, ale kopia zostaje nietknięta
+    save(G.fresh(), store);
+    expect(store.data.get(BACKUP_KEY)).toBe(newer);
+    expect(readBackup(store)).toBeNull(); // ta wersja gry jej nie rozumie
+  });
+
+  it('uszkodzony wpis też jest odkładany, a czytelną kopię da się przywrócić', () => {
+    const store = memoryStore();
+    store.data.set(SAVE_KEY, '{ucięty zapis');
+    expect(open(store).unreadable).toBe(true);
+    expect(store.data.get(BACKUP_KEY)).toBe('{ucięty zapis');
+    expect(readBackup(store)).toBeNull();
+
+    const s = midGame();
+    store.data.set(BACKUP_KEY, serialize(s));
+    expect(readBackup(store)).toEqual(s);
+    clearBackup(store);
+    expect(readBackup(store)).toBeNull();
+  });
+
+  it('poprawny zapis i brak zapisu nie tworzą kopii', () => {
+    const store = memoryStore();
+    expect(open(store)).toEqual({ state: null, unreadable: false });
+    save(G.fresh(), store);
+    expect(open(store).unreadable).toBe(false);
+    expect(store.data.has(BACKUP_KEY)).toBe(false);
   });
 });
 

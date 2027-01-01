@@ -10,7 +10,7 @@ import { useGame } from './useGame';
 const rng = Math.random;
 
 export function App() {
-  const { state: s, act, replace, reset, saved } = useGame();
+  const { state: s, act, replace, reset, saved, lostSave, dismissLostSave } = useGame();
   const mainRef = useRef<HTMLElement>(null);
   const home = s.tab === 'home';
   // Na szerokim ekranie dziedziniec stoi obok, więc zamiast niego pokazujemy zaklęcia.
@@ -27,7 +27,15 @@ export function App() {
       <Header s={s} onEndDay={() => act((x) => G.endDay(x, rng))} />
       <main class="scroll" ref={mainRef}>
         <div class="wrap columns">
-          <Notices s={s} showBanner={!bar} act={act} saved={saved} />
+          {/* Na telefonie pasek akcji z echem jest na Dziedzińcu schowany, więc tam wynik pokazuje baner. */}
+          <Notices
+            s={s}
+            banner={!bar ? 'always' : home ? 'narrow' : 'never'}
+            act={act}
+            saved={saved}
+            lostSave={lostSave}
+            onDismissLostSave={dismissLostSave}
+          />
           <div class={`hub ${home ? '' : 'hide-narrow'}`}>
             <Hub s={s} go={go} />
           </div>
@@ -116,14 +124,18 @@ function Chip({ label, value, tone }: { label: string; value: number | string; t
 
 function Notices({
   s,
-  showBanner,
+  banner,
   act,
   saved,
+  lostSave,
+  onDismissLostSave,
 }: {
   s: GameState;
-  showBanner: boolean;
+  banner: 'always' | 'narrow' | 'never';
   act: (fn: (s: GameState) => GameState) => void;
   saved: boolean;
+  lostSave: boolean;
+  onDismissLostSave: () => void;
 }) {
   const pl = G.place(s);
   return (
@@ -132,6 +144,18 @@ function Notices({
         <div class="notice is-bad" role="alert">
           <strong class="notice-title">Zapis nie działa</strong>
           <span>Ta przeglądarka nie pozwala zapisać gry. Skopiuj kod zapisu w Kronice, zanim zamkniesz kartę.</span>
+        </div>
+      )}
+      {lostSave && (
+        <div class="notice is-bad" role="alert">
+          <strong class="notice-title">Nie udało się odczytać zapisu</strong>
+          <span>
+            Gra zaczęła się od nowa, a stary zapis został odłożony jako kopia. Jeśli pochodzi z nowszej wersji gry,
+            odśwież stronę, a potem przywróć go w Kronice.
+          </span>
+          <button class="btn-ghost" onClick={onDismissLostSave}>
+            Rozumiem
+          </button>
         </div>
       )}
       {s.over && (
@@ -166,8 +190,8 @@ function Notices({
           </div>
         </section>
       )}
-      {showBanner && s.last && (
-        <div class={`notice ${s.last.ok ? 'is-good' : 'is-bad'}`} role="status">
+      {banner !== 'never' && s.last && (
+        <div class={`notice ${s.last.ok ? 'is-good' : 'is-bad'} ${banner === 'narrow' ? 'hide-wide' : ''}`} role="status">
           <strong class="notice-title">{s.last.title}</strong>
           <span>{s.last.text}</span>
         </div>

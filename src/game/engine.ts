@@ -168,9 +168,12 @@ export function cast(s: GameState, rng: Rng): GameState {
   });
 }
 
+/** Porażka kosztuje iskrę, więc bez iskry w zapasie nie da się stanąć do walki. */
+export const canFight = (s: GameState) => !s.detention && !s.over && s.mana >= DUEL_COST && s.sparks >= 1;
+
 export function fight(s: GameState, rng: Rng): GameState {
   const g = s.selD === -1 ? s.grudge : null;
-  if (s.detention || s.over || s.mana < DUEL_COST || s.selD === null || (s.selD === -1 && !g)) return s;
+  if (!canFight(s) || s.selD === null || (s.selD === -1 && !g)) return s;
   const def = g ? { name: g.name, power: g.power } : DUELS[s.selD];
   const p = power(s);
   if (duelChance(p, def.power) === 0) return s;
@@ -182,7 +185,7 @@ export function fight(s: GameState, rng: Rng): GameState {
     patch.selD = null;
   }
   if (p * (0.75 + rng() * 0.5) < def.power) {
-    patch.sparks = Math.max(0, s.sparks - 1);
+    patch.sparks = s.sparks - 1;
     return put(s, patch, `Pojedynek przegrany: ${def.name}.`, {
       ok: false,
       title: 'Przegrana',

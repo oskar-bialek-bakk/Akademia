@@ -123,21 +123,30 @@ export function actionBar(s: GameState, kind: 'spell' | 'duel'): ActionBar {
   const chance = isDuel ? (opp ? duelChance(p, opp.power) : 0) : spellChance(p, spell.diff);
   const cost = isDuel ? DUEL_COST : spell.cost;
   const bad = !!s.last && !s.last.ok;
+  // Powód, dla którego przycisk jest wyłączony, ma pierwszeństwo przed wynikiem
+  // poprzedniej akcji: inaczej gracz widzi stary komunikat i martwy przycisk.
+  const reason = noPick
+    ? 'Dotknij karty przeciwnika.'
+    : isDuel && s.sparks < 1
+      ? 'Pojedynek wymaga 1 iskry w zapasie.'
+      : s.mana < cost
+        ? 'Za mało many. Karczma albo nowy dzień.'
+        : chance === 0
+          ? isDuel
+            ? 'Ten przeciwnik jest jeszcze poza zasięgiem.'
+            : 'To zaklęcie jest jeszcze za trudne.'
+          : null;
   const echo = s.detention
     ? 'Masz szlaban. Załatw go albo przeczekaj do jutra.'
-    : s.last
-      ? `${s.last.title}: ${s.last.text}`
-      : noPick
-        ? 'Dotknij karty przeciwnika.'
-        : s.mana < cost
-          ? 'Za mało many. Karczma albo nowy dzień.'
-          : chance === 0
-            ? isDuel
-              ? 'Ten przeciwnik jest jeszcze poza zasięgiem.'
-              : 'To zaklęcie jest jeszcze za trudne.'
-            : isDuel
-              ? 'Wybierz przeciwnika i walcz tutaj.'
-              : 'Wybierz zaklęcie i rzucaj tutaj.';
+    : reason
+      ? s.last
+        ? `${s.last.title}. ${reason}`
+        : reason
+      : s.last
+        ? `${s.last.title}: ${s.last.text}`
+        : isDuel
+          ? 'Wybierz przeciwnika i walcz tutaj.'
+          : 'Wybierz zaklęcie i rzucaj tutaj.';
   const risky = chance > 0 && chance < 25;
   return {
     kind,
@@ -148,7 +157,7 @@ export function actionBar(s: GameState, kind: 'spell' | 'duel'): ActionBar {
     echoTone: s.detention || bad ? 'bad' : s.last ? 'good' : 'muted',
     label: risky ? `Ryzykuj ${chance}%` : isDuel ? 'Walcz' : 'Rzuć',
     risky,
-    disabled: s.detention || s.over || noPick || chance === 0 || s.mana < cost,
+    disabled: s.detention || s.over || noPick || chance === 0 || s.mana < cost || (isDuel && s.sparks < 1),
   };
 }
 

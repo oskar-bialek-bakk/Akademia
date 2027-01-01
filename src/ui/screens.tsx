@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import * as G from '../game/engine';
-import { exportCode, importCode } from '../game/save';
+import { clearBackup, exportCode, importCode, readBackup } from '../game/save';
 import type { GameState } from '../game/types';
 import * as V from '../game/view';
 
@@ -49,7 +49,8 @@ export function Duels({ s, act }: { s: GameState; act: Act }) {
         <h2 class="h2">Pojedynki</h2>
         <p class="muted">
           Pojedynek kosztuje 25 many i nie daje dukatów, ale wygrana podnosi naraz Wiedzę, Wolę i Hart. Twoja moc jest
-          mnożona przez los od 0,75 do 1,25, więc faworyt też czasem przegrywa. Porażka kosztuje 1 iskrę.
+          mnożona przez los od 0,75 do 1,25, więc faworyt też czasem przegrywa. Porażka kosztuje 1 iskrę, dlatego bez
+          iskry w zapasie nie staniesz do walki.
         </p>
       </div>
       <div class="grid">
@@ -202,6 +203,8 @@ function SavePanel(p: { s: GameState; replace: (s: GameState) => void; reset: ()
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [armReset, setArmReset] = useState(false);
   const [armLoad, setArmLoad] = useState(false);
+  const [backup, setBackup] = useState(() => readBackup());
+  const [armBackup, setArmBackup] = useState(false);
 
   const doExport = async () => {
     const c = exportCode(p.s);
@@ -263,6 +266,27 @@ function SavePanel(p: { s: GameState; replace: (s: GameState) => void; reset: ()
         <p class={`small ${msg.ok ? 'mint' : 'rose'}`} role="status">
           {msg.text}
         </p>
+      )}
+      {backup && (
+        <div class="stack">
+          <p class="small">
+            Jest odłożona kopia zapisu, którego wcześniej nie dało się odczytać: semestr {backup.sem}, dzień {backup.day},
+            pieczęcie {backup.seals}.
+          </p>
+          <button
+            class="btn-ghost"
+            onClick={() => {
+              if (!armBackup) return setArmBackup(true);
+              p.replace(backup);
+              clearBackup();
+              setBackup(null);
+              setArmBackup(false);
+              setMsg({ ok: true, text: 'Przywrócono grę z odłożonej kopii.' });
+            }}
+          >
+            {armBackup ? 'Przywróć i zastąp obecną grę' : 'Przywróć odłożony zapis'}
+          </button>
+        </div>
       )}
       <button
         class={armReset ? 'btn-danger' : 'btn-ghost'}

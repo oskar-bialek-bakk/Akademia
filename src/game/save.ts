@@ -10,6 +10,8 @@ import type { GameState, Grudge, LogEntry, Notice, Rival, Tab } from './types';
  */
 
 export const SAVE_KEY = 'akademia.save';
+/** Tu odkładamy zapis, którego nie udało się odczytać, zanim nadpisze go nowa gra. */
+export const BACKUP_KEY = 'akademia.save.bak';
 export const SAVE_VERSION = 1;
 const CODE_PREFIX = 'AKD1.';
 
@@ -126,11 +128,42 @@ function defaultStore(): Store | null {
 }
 
 export function load(store: Store | null = defaultStore()): GameState | null {
+  return open(store).state;
+}
+
+/**
+ * Wczytuje zapis przy starcie gry. Jeśli pod kluczem coś jest, ale nie da się
+ * tego odczytać (uszkodzony wpis albo zapis z nowszej wersji gry otwarty w
+ * starszej), surowy tekst trafia do kopii, żeby nowa gra go nie skasowała.
+ */
+export function open(store: Store | null = defaultStore()): { state: GameState | null; unreadable: boolean } {
   try {
     const text = store?.getItem(SAVE_KEY);
+    if (!text) return { state: null, unreadable: false };
+    const state = parse(text);
+    if (state) return { state, unreadable: false };
+    store?.setItem(BACKUP_KEY, text);
+    return { state: null, unreadable: true };
+  } catch {
+    return { state: null, unreadable: false };
+  }
+}
+
+/** Odłożony zapis, o ile ta wersja gry potrafi go odczytać. */
+export function readBackup(store: Store | null = defaultStore()): GameState | null {
+  try {
+    const text = store?.getItem(BACKUP_KEY);
     return text ? parse(text) : null;
   } catch {
     return null;
+  }
+}
+
+export function clearBackup(store: Store | null = defaultStore()): void {
+  try {
+    store?.removeItem(BACKUP_KEY);
+  } catch {
+    /* nic do skasowania */
   }
 }
 

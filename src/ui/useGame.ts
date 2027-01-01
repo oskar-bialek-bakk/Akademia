@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { fresh } from '../game/engine';
-import { SAVE_KEY, clear, load, parse, save } from '../game/save';
+import { SAVE_KEY, clear, open, parse, save } from '../game/save';
 import type { GameState } from '../game/types';
 
 /**
@@ -9,8 +9,11 @@ import type { GameState } from '../game/types';
  * przeładowanie strony tuż po wpadce niczego nie cofa.
  */
 export function useGame() {
-  const [state, setState] = useState<GameState>(() => load() ?? fresh());
+  const [opened] = useState(open);
+  const [state, setState] = useState<GameState>(() => opened.state ?? fresh());
   const [saved, setSaved] = useState(true);
+  /** Przy starcie trafił się zapis nie do odczytania; jego kopia jest już odłożona. */
+  const [lostSave, setLostSave] = useState(opened.unreadable);
   const current = useRef(state);
 
   const commit = useCallback((next: GameState) => {
@@ -51,5 +54,7 @@ export function useGame() {
     commit(fresh());
   }, [commit]);
 
-  return { state, act, replace: commit, reset, saved };
+  const dismissLostSave = useCallback(() => setLostSave(false), []);
+
+  return { state, act, replace: commit, reset, saved, lostSave, dismissLostSave };
 }

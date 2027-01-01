@@ -1,4 +1,4 @@
-import { ASSETS, DUELS, ELIXIRS, GEAR, HOUSES, PROTECTED_BELOW, SPELLS, STAT_NAMES } from './data';
+import { ASSETS, DAYS, DUELS, ELIXIRS, EVENT_BONUS, GEAR, HOUSES, PROTECTED_BELOW, SPELLS, STAT_NAMES } from './data';
 import {
   assetIncome,
   assetLimit,
@@ -11,11 +11,17 @@ import {
   canDrink,
   canTrain,
   coinMult,
+  difficulty,
   duelChance,
   duelCost,
   duelGainText,
   duelGains,
+  duelPower,
   duelReach,
+  inSession,
+  isDaily,
+  sessionMult,
+  spellDiff,
   houseOf,
   lessonCost,
   lessonGain,
@@ -53,34 +59,40 @@ export interface PickRow {
   meta: string;
   note: string;
   selected: boolean;
+  /** Zaklęcie albo przeciwnik dnia. */
+  daily: boolean;
 }
 
 export function spellRows(s: GameState): PickRow[] {
   const p = power(s);
   const m = coinMult(s);
   return SPELLS.map((d, i) => {
-    const chance = spellChance(p, d.diff);
+    const diff = spellDiff(s, i);
+    const chance = spellChance(p, diff);
     const tone = toneOf(chance);
-    const coins = `ok. ${Math.round(d.diff * 2 * m)} dukatów`;
+    const daily = isDaily(s, 'spell', i);
+    const coins = `ok. ${Math.round(d.diff * 2 * m * sessionMult(s) * (daily ? EVENT_BONUS : 1))} dukatów`;
     return {
       id: i,
       label: `${i + 1}.`,
       name: d.name,
       chance,
       tone,
-      meta: `${SPELL_WORD[tone]} · trudność ${d.diff} · ${d.cost} many`,
+      meta: `${SPELL_WORD[tone]} · trudność ${diff} · ${d.cost} many`,
       note:
         chance === 0
-          ? `Brakuje ${Math.max(1, spellReach(d.diff) - p)} mocy`
-          : teaches(p, d.diff)
+          ? `Brakuje ${Math.max(1, spellReach(diff) - p)} mocy`
+          : teaches(p, diff)
             ? coins
             : `${coins}, już nie uczy`,
       selected: s.sel === i,
+      daily,
     };
   });
 }
 
-function duelRow(s: GameState, id: number, name: string, opp: number, extra?: string): PickRow {
+/** `opp` to moc do pokonania w tym semestrze, `base` to moc bazowa, od której liczą się nagrody. */
+function duelRow(s: GameState, id: number, name: string, opp: number, base: number, extra?: string): PickRow {
   const p = power(s);
   const chance = duelChance(p, opp);
   const tone = toneOf(chance);
@@ -96,18 +108,21 @@ function duelRow(s: GameState, id: number, name: string, opp: number, extra?: st
       (chance === 0
         ? `Brakuje ${Math.max(1, duelReach(opp) - p)} mocy`
         : teaches(p, opp)
-          ? duelGainText(duelGains(s, opp))
+          ? duelGainText(duelGains(s, base, id >= 0 && isDaily(s, 'duel', id) ? EVENT_BONUS : 1))
           : 'Za słaby, niczego nie uczy'),
     selected: s.selD === id,
+    daily: id >= 0 && isDaily(s, 'duel', id),
   };
 }
 
-export const duelRows = (s: GameState): PickRow[] => DUELS.map((d, i) => duelRow(s, i, d.name, d.power));
+export const duelRows = (s: GameState): PickRow[] =>
+  DUELS.map((d, i) => duelRow(s, i, d.name, duelPower(s, i), d.power));
 
 export function grudgeRow(s: GameState): PickRow | null {
   const g = s.grudge;
   if (!g) return null;
-  return duelRow(s, -1, g.name, g.power, `${g.won ? 'Idź za ciosem' : 'Odzyskaj swoje'}: stawka ${g.stake} dukatów`);
+  const stake = `${g.won ? 'Idź za ciosem' : 'Odzyskaj swoje'}: stawka ${g.stake} dukatów`;
+  return duelRow(s, -1, g.name, g.power, g.power, stake);
 }
 
 export interface ActionBar {
@@ -128,9 +143,15 @@ export function actionBar(s: GameState, kind: 'spell' | 'duel'): ActionBar {
   const isDuel = kind === 'duel';
   const spell = SPELLS[s.sel];
   const opp =
-    s.selD === -1 ? (s.grudge ? { name: s.grudge.name, power: s.grudge.power } : null) : s.selD === null ? null : DUELS[s.selD];
+    s.selD === -1
+      ? s.grudge
+        ? { name: s.grudge.name, power: s.grudge.power }
+        : null
+      : s.selD === null
+        ? null
+        : { name: DUELS[s.selD].name, power: duelPower(s, s.selD) };
   const noPick = isDuel && !opp;
-  const chance = isDuel ? (opp ? duelChance(p, opp.power) : 0) : spellChance(p, spell.diff);
+  const chance = isDuel ? (opp ? duelChance(p, opp.power) : 0) : spellChance(p, spellDiff(s, s.sel));
   const cost = isDuel ? duelCost(s) : spell.cost;
   const bad = !!s.last && !s.last.ok;
   // Powód, dla którego przycisk jest wyłączony, ma pierwszeństwo przed wynikiem
@@ -180,16 +201,17 @@ export interface Goal {
 /** Najbliższe zaklęcie poza zasięgiem i postęp mocy w jego stronę. */
 export function goal(s: GameState): Goal {
   const p = power(s);
-  const next = SPELLS.find((d) => spellChance(p, d.diff) === 0);
-  if (!next) return { name: 'Cała drabinka w zasięgu', note: 'Teraz liczy się już tylko renoma', pct: 100 };
-  const need = spellReach(next.diff);
+  const at = SPELLS.findIndex((_, i) => spellChance(p, spellDiff(s, i)) === 0);
+  if (at < 0) return { name: 'Cała drabinka w zasięgu', note: 'Teraz liczy się już tylko renoma', pct: 100 };
+  const next = SPELLS[at];
+  const need = spellReach(spellDiff(s, at));
   return { name: next.name, note: `Brakuje ${Math.max(1, need - p)} mocy`, pct: Math.min(100, Math.round((p / need) * 100)) };
 }
 
 export function hints(s: GameState) {
   const p = power(s);
-  const castable = SPELLS.filter((d) => spellChance(p, d.diff) > 0).length;
-  const beatable = DUELS.filter((d) => duelChance(p, d.power) > 0).length;
+  const castable = SPELLS.filter((_, i) => spellChance(p, spellDiff(s, i)) > 0).length;
+  const beatable = DUELS.filter((_, i) => duelChance(p, duelPower(s, i)) > 0).length;
   return {
     spells: `${castable}/${SPELLS.length} w zasięgu`,
     duels: s.grudge ? 'rewanż czeka' : `${beatable}/${DUELS.length} w zasięgu`,
@@ -303,3 +325,61 @@ export const houseCards = () =>
   HOUSES.map((h) => ({ key: h.key, name: h.name, motto: h.motto, stats: h.statsText, perk: h.perkText }));
 
 export const houseName = (s: GameState) => houseOf(s)?.name ?? '';
+
+/* ---------- wydarzenia, sesja, porównanie z poprzednim semestrem ---------- */
+
+export type Place = 'home' | 'spells' | 'duels' | 'tavern' | 'workshop';
+
+/**
+ * To, co dziś jest inaczej niż zwykle. Dziedziniec pokazuje wszystko, a pozostałe
+ * ekrany tylko to, co ich dotyczy.
+ */
+export function today(s: GameState, place: Place = 'home'): string[] {
+  const lines: string[] = [];
+  const e = s.over ? null : s.event;
+  const show = (where: Place) => place === 'home' || place === where;
+  if (e?.kind === 'spell' && show('spells')) {
+    lines.push(`Zaklęcie dnia: ${SPELLS[e.index].name}. Dziś daje podwójne dukaty i naukę.`);
+  }
+  if (e?.kind === 'duel' && show('duels')) {
+    lines.push(`Przeciwnik dnia: ${DUELS[e.index].name}. Wygrana daje dziś podwójne statystyki.`);
+  }
+  if (e?.kind === 'tavern' && show('tavern')) lines.push('Promocja w karczmie: eliksiry dziś o połowę tańsze.');
+  if (e?.kind === 'janitor' && show('spells')) lines.push('Woźny ma wolne: dziś wpadka nie kończy się szlabanem.');
+  if (e?.kind === 'tutor' && show('workshop')) lines.push('Dzień otwarty: korepetycje dziś o 30% tańsze.');
+  if (inSession(s) && show('spells')) {
+    const left = DAYS - s.day + 1;
+    lines.push(
+      `Sesja egzaminacyjna: zaklęcia dają +50% dukatów i renomy. ${left === 1 ? 'To ostatni dzień.' : `Zostały ${left} dni.`}`,
+    );
+  }
+  return lines;
+}
+
+/** O ile trudniejszy jest ten semestr od pierwszego; pusty tekst w pierwszym. */
+export const difficultyText = (s: GameState) =>
+  s.sem > 1
+    ? `W semestrze ${s.sem} zaklęcia i przeciwnicy wymagają o ${Math.round((difficulty(s) - 1) * 100)}% więcej mocy niż w pierwszym.`
+    : '';
+
+export interface Comparison {
+  text: string;
+  ahead: boolean;
+}
+
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+/** Jak stoisz względem poprzedniego semestru na koniec tego samego dnia. */
+export function comparison(s: GameState): Comparison | null {
+  const day = s.over ? DAYS : s.day;
+  const prevPower = s.prev?.p[day - 1];
+  const prevRenoma = s.prev?.r[day - 1];
+  if (prevPower === undefined || prevRenoma === undefined) return null;
+  const p = power(s);
+  return {
+    text:
+      `Semestr temu na koniec dnia ${day}: moc ${prevPower}, renoma ${prevRenoma}. ` +
+      `Teraz: moc ${p} (${signed(p - prevPower)}), renoma ${s.renoma} (${signed(s.renoma - prevRenoma)}).`,
+    ahead: s.renoma >= prevRenoma,
+  };
+}

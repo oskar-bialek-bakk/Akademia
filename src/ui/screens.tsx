@@ -12,8 +12,11 @@ function PickCard({ row, onPick }: { row: V.PickRow; onPick: () => void }) {
     <button class={`pick ${row.selected ? 'is-on' : ''}`} aria-pressed={row.selected} onClick={onPick}>
       <span class={`badge tone-${row.tone}`}>{row.chance}%</span>
       <span class="pick-text">
-        <span class="card-name">
-          {row.label} {row.name}
+        <span class="name-row">
+          <span class="card-name">
+            {row.label} {row.name}
+          </span>
+          {row.daily && <span class="pill">dziś ×2</span>}
         </span>
         <span class={`small tone-${row.tone}`}>{row.meta}</span>
         <span class="muted small">{row.note}</span>
@@ -54,16 +57,49 @@ export function HousePicker({ s, act }: { s: GameState; act: Act }) {
   );
 }
 
+/** Dzisiejsze wydarzenia dotyczące danego ekranu; nic nie rysuje, gdy dzień jest zwyczajny. */
+function Today({ s, place }: { s: GameState; place: V.Place }) {
+  const lines = V.today(s, place);
+  // Na telefonie dziedziniec nie ma paska akcji, więc wynik ostatniej akcji (np. końca dnia) trafia tutaj
+  // jako pierwsza linijka zamiast osobnego banera, który spychałby kafle poza ekran. Gdy czekają zbiory,
+  // wystarcza ich własny komunikat.
+  const note = place === 'home' && !s.pending ? s.last : null;
+  if (!lines.length && !note) return null;
+  // Na szerokim ekranie dziedziniec stoi obok i pokazuje wszystko, więc kopia na ekranie miejsca byłaby powtórzeniem.
+  const hide = place !== 'home' || !lines.length ? 'hide-wide' : '';
+  return (
+    <div class={`today ${hide}`}>
+      <span class="pill">Dziś</span>
+      <div class="today-lines">
+        {note && (
+          <span class={`hide-wide ${note.ok ? 'mint' : 'rose'}`} role="status">
+            {note.title}: {note.text}
+          </span>
+        )}
+        {lines.map((l) => (
+          <span>{l}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function TodayCard({ s }: { s: GameState }) {
+  return <Today s={s} place="home" />;
+}
+
 export function Spells({ s, act }: { s: GameState; act: Act }) {
+  const harder = V.difficultyText(s);
   return (
     <section class="screen">
       <div class="screen-head">
         <h2 class="h2">Zaklęcia</h2>
         <p class="muted">
           Wybierz zaklęcie, a rzucaj przyciskiem na dole. Dają dukaty i trochę nauki, wpadka kończy się szlabanem. Szczyt
-          drabinki jest na kolejne semestry.
+          drabinki jest na kolejne semestry. {harder}
         </p>
       </div>
+      <Today s={s} place="spells" />
       <div class="grid">
         {V.spellRows(s).map((row) => (
           <PickCard row={row} onPick={() => act((x) => G.selectSpell(x, row.id))} />
@@ -85,6 +121,7 @@ export function Duels({ s, act }: { s: GameState; act: Act }) {
           iskry w zapasie nie staniesz do walki.
         </p>
       </div>
+      <Today s={s} place="duels" />
       <div class="grid">
         {grudge && <PickCard row={grudge} onPick={() => act((x) => G.selectDuel(x, -1))} />}
         {V.duelRows(s).map((row) => (
@@ -106,6 +143,7 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
           słabszy efekt.
         </p>
       </div>
+      <Today s={s} place="tavern" />
       <p class="card">{V.riskText(s)}</p>
       <div class="card stack">
         <div class="meter">
@@ -171,6 +209,7 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
       </div>
       <h3 class="h3">Korepetycje</h3>
       <p class="muted small">Lekcja za dukaty podnosi statystykę o 5%. Każda kolejna w semestrze jest droższa o 8%.</p>
+      <Today s={s} place="workshop" />
       <div class="grid">
         {V.lessonRows(s).map((l) => (
           <div class="card row">
@@ -240,6 +279,8 @@ export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; re
   const { s } = p;
   const pct = Math.round((G.mult(s) - 1) * 100);
   const house = G.houseOf(s);
+  const cmp = V.comparison(s);
+  const harder = V.difficultyText(s);
   return (
     <section class="screen">
       <div class="screen-head">
@@ -261,6 +302,16 @@ export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; re
       <p class="card is-gold">
         Pieczęcie dziekana: {s.seals} (+{pct}% dukatów i nauki)
       </p>
+      {harder && <p class="card">{harder}</p>}
+      {cmp && (
+        <div class="card stack">
+          <div class="name-row">
+            <span class="strong">Porównanie z poprzednim semestrem</span>
+            <span class={`pill ${cmp.ahead ? '' : 'is-full'}`}>{cmp.ahead ? 'do przodu' : 'w tyle'}</span>
+          </div>
+          <span class="muted small">{cmp.text}</span>
+        </div>
+      )}
       <div class="card list">
         {G.ranking(s).map((r, i) => (
           <div class={`rank ${r.me ? 'is-me' : ''}`}>

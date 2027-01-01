@@ -9,6 +9,7 @@ import { playSemester, reach, seeded, type Style } from './helpers';
  * 13. zaklęcia z 20, a szczyt drabinki ma być celem na kilka semestrów.
  * Gdy zmieniasz liczby w data.ts albo wzory w engine.ts, te zakresy mówią,
  * czy gra nie zrobiła się za szybka albo za wolna i czy domy są wyrównane.
+ * Zakresy uwzględniają już rosnącą trudność semestrów (8% na semestr).
  */
 function career(style: Style, house: HouseKey, seed: number, semesters: number) {
   const rng = seeded(seed);
@@ -36,7 +37,7 @@ describe('tempo gry', () => {
           expect(c[0].seals).toBeGreaterThanOrEqual(5);
           expect(c[2].reach, 'trzeci semestr nie kończy jeszcze drabinki').toBeLessThan(SPELLS.length);
           expect(c[2].reach).toBeGreaterThanOrEqual(14);
-          expect(c[5].reach, 'szósty semestr jest blisko szczytu').toBeGreaterThanOrEqual(17);
+          expect(c[5].reach, 'szósty semestr jest blisko szczytu').toBeGreaterThanOrEqual(16);
           expect(c[5].power).toBeGreaterThan(c[0].power * 3);
           // rywale mają być w grze, ale rozsądny gracz nie kończy ostatni
           for (const sem of c) expect(sem.place).toBeLessThanOrEqual(3);

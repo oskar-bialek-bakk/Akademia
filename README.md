@@ -92,6 +92,13 @@ W Pracowni można za dukaty podnieść wybraną statystykę. Lekcja daje 5% jej 
 
 Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
 
+### Trudność semestrów, sesja i wydarzenia
+
+- **Rosnąca trudność:** w każdym kolejnym semestrze zaklęcia i przeciwnicy wymagają o 8% więcej mocy niż w pierwszym (`SEMESTER_DIFFICULTY`). Nagrody liczą się nadal od trudności bazowej, więc ta zmiana częściowo równoważy premię z pieczęci.
+- **Sesja egzaminacyjna:** w ostatnich trzech dniach semestru zaklęcia dają +50% dukatów i renomy.
+- **Wydarzenie dnia:** od drugiego dnia semestru losuje się jedno z pięciu. Zaklęcie dnia daje podwójne dukaty i naukę, przeciwnik dnia podwójne statystyki (oba wybierane spośród tych, które są w zasięgu i jeszcze uczą). Pozostałe to promocja w karczmie (eliksiry za pół ceny), wolne woźnego (wpadka bez szlabanu) i dzień otwarty (korepetycje o 30% taniej). Losowanie jest w `rollEvent` w `src/game/engine.ts`.
+- **Porównanie z poprzednim semestrem:** koniec każdego dnia zapisuje moc i renomę. W kolejnym semestrze Kronika i ekran końca semestru pokazują, jak stoisz względem tego samego dnia poprzednio.
+
 Najważniejsze wzory:
 
 - moc = (Wiedza + Wola + Hart / 2) / 3 + sprzęt
@@ -103,4 +110,4 @@ Najważniejsze wzory:
 
 - prawdziwy zegar z bankiem iskier zamiast przycisku „Zakończ dzień"
 - synchronizacja zapisu między urządzeniami, jeśli kod zapisu przestanie wystarczać
-- więcej treści między semestrami: nowe zaklęcia, wydarzenia, warianty rundy
+- zadania dzienne, rynek składników ze zmiennymi cenami, skrytka na dukaty

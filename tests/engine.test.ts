@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DUELS, DUEL_COST, HOUSES, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
-import { actionBar, assetRows, duelRows, lessonRows, slots, spellRows } from '../src/game/view';
+import { actionBar, assetRows, comparison, difficultyText, duelRows, goal, lessonRows, slots, spellRows, today } from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
 const always = (x: number) => () => x;
@@ -285,6 +285,150 @@ describe('gęstość drabinek', () => {
       const nextSpell = SPELLS.find((d) => G.spellChance(power, d.diff) === 0)!;
       expect(G.spellReach(nextSpell.diff) / power, `następne zaklęcie przy mocy ${power}`).toBeLessThanOrEqual(1.5);
     }
+  });
+});
+
+describe('rosnąca trudność semestrów', () => {
+  it('każdy kolejny semestr wymaga o 8% więcej mocy, a pierwszy jest bez zmian', () => {
+    const first = G.fresh();
+    const third = G.fresh(3);
+    expect(G.difficulty(first)).toBe(1);
+    expect(G.spellDiff(first, 9)).toBe(160);
+    expect(G.difficulty(third)).toBeCloseTo(1.16);
+    expect(G.spellDiff(third, 9)).toBe(186);
+    expect(G.duelPower(third, 10)).toBe(244);
+    expect(difficultyText(first)).toBe('');
+    expect(difficultyText(third)).toContain('16%');
+  });
+
+  it('ta sama moc daje w późniejszym semestrze mniejszą szansę', () => {
+    const mk = (sem: number) => G.selectSpell({ ...G.fresh(sem), house: 'puchacz' as const, w: 470, wo: 7, h: 6 }, 9);
+    expect(G.power(mk(1))).toBe(160);
+    expect(spellRows(mk(1))[9].chance).toBe(57);
+    expect(spellRows(mk(3))[9].chance).toBe(17);
+    expect(spellRows(mk(3))[9].meta).toContain('trudność 186');
+    // przy mocy 185 „Pojedynek z prefektem" jest w zasięgu w pierwszym semestrze, a w czwartym już nie
+    const at185 = (sem: number) => ({ ...G.fresh(sem), w: 545, wo: 7, h: 6 });
+    expect(goal(at185(1)).name).toBe('Rytuał na dachu wieży');
+    expect(goal(at185(4)).name).toBe('Pojedynek z prefektem');
+  });
+
+  it('nagrody liczą się od trudności bazowej, więc nie rosną razem z wymaganiami', () => {
+    const mk = (sem: number) => G.selectSpell({ ...G.fresh(sem), w: 3000, wo: 3000, h: 3000 }, 9);
+    const a = G.cast(mk(1), always(0));
+    const b = G.cast(mk(5), always(0));
+    expect(b.coins - mk(5).coins).toBe(a.coins - mk(1).coins);
+    expect(b.renoma).toBe(a.renoma);
+  });
+});
+
+describe('sesja egzaminacyjna', () => {
+  it('ostatnie trzy dni dają +50% dukatów i renomy z zaklęć', () => {
+    const mk = (day: number) => G.selectSpell({ ...G.fresh(), day, w: 600, wo: 7, h: 6 }, 9);
+    expect([17, 18, 19, 20].map((d) => G.inSession(mk(d)))).toEqual([false, true, true, true]);
+    const normal = G.cast(mk(17), always(0));
+    const session = G.cast(mk(18), always(0));
+    expect(normal.coins - 30).toBe(240);
+    expect(session.coins - 30).toBe(360);
+    expect(normal.renoma).toBe(40);
+    expect(session.renoma).toBe(60);
+    expect(today(mk(18)).join(' ')).toContain('Sesja egzaminacyjna');
+    expect(today(mk(20)).join(' ')).toContain('ostatni dzień');
+    expect(today(mk(17))).toEqual([]);
+  });
+});
+
+describe('wydarzenia dnia', () => {
+  const ready = (patch: Partial<GameState>): GameState => ({ ...G.fresh(), w: 600, wo: 7, h: 6, ...patch });
+
+  it('zaklęcie dnia daje podwójne dukaty i naukę tylko dla wskazanego zaklęcia', () => {
+    const s = G.selectSpell(ready({ event: { kind: 'spell', index: 9 } }), 9);
+    const plain = G.cast({ ...s, event: null }, always(0));
+    const daily = G.cast(s, always(0));
+    expect(daily.coins - 30).toBe((plain.coins - 30) * 2);
+    expect(plain.w - s.w).toBe(6); // 160 * 0,04 = 6,4
+    expect(daily.w - s.w).toBe(13); // 12,8 po podwojeniu
+    const other = G.cast(G.selectSpell(s, 8), always(0));
+    expect(other.coins - 30).toBe(165);
+    expect(spellRows(s).filter((r) => r.daily).map((r) => r.id)).toEqual([9]);
+    expect(today(s)[0]).toContain('Przywołanie chochlika');
+  });
+
+  it('przeciwnik dnia daje podwójne statystyki', () => {
+    const s = G.selectDuel(ready({ event: { kind: 'duel', index: 8 } }), 8);
+    const plain = G.fight({ ...s, event: null }, always(0.99));
+    const daily = G.fight(s, always(0.99));
+    expect(plain.w - s.w).toBe(2); // 106 * 0,015 = 1,59
+    expect(daily.w - s.w).toBe(3); // 3,18 po podwojeniu
+    expect(duelRows(s)[8].daily).toBe(true);
+    expect(duelRows(s)[7].daily).toBe(false);
+  });
+
+  it('promocja w karczmie i dzień otwarty obniżają ceny', () => {
+    expect(G.elixirPrice(ready({}), 2)).toBe(25);
+    expect(G.elixirPrice(ready({ event: { kind: 'tavern', index: 0 } }), 2)).toBe(13);
+    expect(G.elixirPrice(ready({ event: { kind: 'tavern', index: 0 } }), 0)).toBe(2);
+    expect(G.lessonCost(ready({}), 'w')).toBe(1800);
+    expect(G.lessonCost(ready({ event: { kind: 'tutor', index: 0 } }), 'w')).toBe(1260);
+  });
+
+  it('gdy woźny ma wolne, wpadka kosztuje manę, ale nie kończy się szlabanem', () => {
+    const s = G.selectSpell({ ...G.fresh(), event: { kind: 'janitor', index: 0 } }, 1);
+    const bad = G.cast(s, always(0.99));
+    expect(bad.detention).toBe(false);
+    expect(bad.mana).toBe(s.mana - SPELLS[1].cost);
+    expect(bad.last?.ok).toBe(false);
+  });
+
+  it('ekrany pokazują tylko to, co ich dotyczy', () => {
+    const s = ready({ event: { kind: 'tavern', index: 0 } });
+    expect(today(s, 'home')).toHaveLength(1);
+    expect(today(s, 'tavern')).toHaveLength(1);
+    expect(today(s, 'spells')).toEqual([]);
+    expect(today(G.fresh())).toEqual([]);
+  });
+
+  it('losowanie wybiera zaklęcie i przeciwnika, których gracz może użyć i które uczą', () => {
+    const rng = seeded(11);
+    const s = ready({});
+    const p = G.power(s);
+    const kinds = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const e = G.rollEvent(s, rng);
+      kinds.add(e.kind);
+      if (e.kind === 'spell') {
+        expect(G.spellChance(p, G.spellDiff(s, e.index))).toBeGreaterThan(0);
+        expect(G.teaches(p, G.spellDiff(s, e.index))).toBe(true);
+      }
+      if (e.kind === 'duel') expect(G.duelChance(p, G.duelPower(s, e.index))).toBeGreaterThan(0);
+    }
+    expect([...kinds].sort()).toEqual(['duel', 'janitor', 'spell', 'tavern', 'tutor']);
+  });
+
+  it('nowy dzień losuje wydarzenie, a pierwszy dzień semestru go nie ma', () => {
+    expect(G.fresh().event).toBeNull();
+    expect(G.endDay(G.fresh(), seeded(5)).event).not.toBeNull();
+  });
+});
+
+describe('porównanie z poprzednim semestrem', () => {
+  it('koniec dnia zapisuje moc i renomę, a nowy semestr przenosi je jako punkt odniesienia', () => {
+    let s: GameState = { ...G.fresh(), renoma: 50 };
+    s = G.endDay(s, always(0.5));
+    expect(s.track).toEqual({ p: [6], r: [50] });
+    expect(comparison(s)).toBeNull(); // w pierwszym semestrze nie ma z czym porównać
+    s = { ...s, renoma: 900, w: 300 };
+    for (let i = 0; i < 19; i++) s = G.endDay(s, always(0.5));
+    expect(s.over).toBe(true);
+    expect(s.track.r).toHaveLength(20);
+    const next = G.newSemester(s);
+    expect(next.prev).toEqual(s.track);
+    expect(next.track).toEqual({ p: [], r: [] });
+    const c = comparison(next)!;
+    expect(c.text).toContain('Semestr temu na koniec dnia 1: moc 6, renoma 50.');
+    expect(c.text).toContain('Teraz: moc 6 (+0), renoma 0 (-50).');
+    expect(c.ahead).toBe(false);
+    expect(comparison({ ...next, renoma: 80 })!.ahead).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
-import { ASSETS, DUELS, GEAR, HOUSES, SPELLS } from './data';
+import { ASSETS, DAYS, DUELS, GEAR, HOUSES, SPELLS } from './data';
 import { fresh } from './engine';
-import type { GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Tab } from './types';
+import type { DayEvent, GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Tab, Track } from './types';
 
 /**
  * Zapis gry. Stan trzymamy w localStorage jako JSON z numerem wersji; ten sam
@@ -42,6 +42,21 @@ function grudge(x: unknown): Grudge | null {
   return { name: x.name.slice(0, 60), power: int(x.power, 1, 1, BIG), stake: int(x.stake, 0, 0, BIG), won: x.won === true };
 }
 
+function dayEvent(x: unknown): DayEvent | null {
+  if (!isObj(x)) return null;
+  if (x.kind === 'spell') return { kind: 'spell', index: int(x.index, 0, 0, SPELLS.length - 1) };
+  if (x.kind === 'duel') return { kind: 'duel', index: int(x.index, 0, 0, DUELS.length - 1) };
+  if (x.kind === 'tavern' || x.kind === 'janitor' || x.kind === 'tutor') return { kind: x.kind, index: 0 };
+  return null;
+}
+
+/** Przebieg semestru: najwyżej tyle pozycji, ile semestr ma dni; dziury po dniach bez wpisu stają się zerami. */
+function track(x: unknown): Track | null {
+  if (!isObj(x) || !Array.isArray(x.p) || !Array.isArray(x.r)) return null;
+  const clean = (xs: unknown[]) => Array.from(xs.slice(0, DAYS), (v) => int(v, 0, 0, BIG));
+  return { p: clean(x.p), r: clean(x.r) };
+}
+
 /** Sprowadza dowolne dane do poprawnego stanu gry albo zwraca null, gdy to w ogóle nie jest zapis. */
 export function sanitize(raw: unknown): GameState | null {
   if (!isObj(raw) || typeof raw.day !== 'number') return null;
@@ -51,6 +66,9 @@ export function sanitize(raw: unknown): GameState | null {
 
   s.house = HOUSES.some((h) => h.key === raw.house) ? (raw.house as HouseKey) : null;
   s.lessons = int(raw.lessons, 0, 0, 100000);
+  s.event = dayEvent(raw.event);
+  s.track = track(raw.track) ?? { p: [], r: [] };
+  s.prev = track(raw.prev);
   s.earned = int(raw.earned, 0, 0, 100000);
   s.day = int(raw.day, 1, 1, 100000);
   s.mana = int(raw.mana, 100, 0, 100);

@@ -85,28 +85,36 @@ export function App() {
 function Header({ s, onEndDay }: { s: GameState; onEndDay: () => void }) {
   return (
     <header class="top">
-      <div class="wrap top-inner">
-        <div class="top-row">
-          <span class="overline">
-            Dzień {s.day} z {DAYS} · semestr {s.sem}
-          </span>
-          <button class="btn-outline" disabled={s.over} onClick={onEndDay}>
-            Zakończ dzień
-          </button>
+      {/* Stały pasek z nazwą gry. W zainstalowanej aplikacji odsuwa przyciski od paska systemowego. */}
+      <div class="brand">
+        <div class="wrap">
+          <h1 class="brand-title">Akademia pod Krzywą Wieżą</h1>
         </div>
-        <div class="mana">
-          <div class="mana-row">
-            <span class="muted small">Mana</span>
-            <span class="mana-value">{s.mana} / 100</span>
+      </div>
+      <div class="top-inner">
+        <div class="wrap top-inner-rows">
+          <div class="top-row">
+            <span class="overline">
+              Dzień {s.day} z {DAYS} · semestr {s.sem}
+            </span>
+            <button class="btn-outline" disabled={s.over} onClick={onEndDay}>
+              Zakończ dzień
+            </button>
           </div>
-          <div class="bar" role="progressbar" aria-label="Mana" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.mana}>
-            <div class="bar-fill bar-mana" style={{ width: `${s.mana}%` }} />
+          <div class="mana">
+            <div class="mana-row">
+              <span class="muted small">Mana</span>
+              <span class="mana-value">{s.mana} / 100</span>
+            </div>
+            <div class="bar" role="progressbar" aria-label="Mana" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.mana}>
+              <div class="bar-fill bar-mana" style={{ width: `${s.mana}%` }} />
+            </div>
           </div>
-        </div>
-        <div class="chips">
-          <Chip label="Dukaty" value={s.coins} tone="gold" />
-          <Chip label="Przesycenie" value={`${s.sat}%`} tone="rose" />
-          <Chip label="Renoma" value={s.renoma} />
+          <div class="chips">
+            <Chip label="Dukaty" value={s.coins} tone="gold" />
+            <Chip label="Przesycenie" value={`${s.sat}%`} tone="rose" />
+            <Chip label="Renoma" value={s.renoma} />
+          </div>
         </div>
       </div>
     </header>
@@ -213,7 +221,6 @@ function Hub({ s, go }: { s: GameState; go: (t: Tab) => void }) {
   const h = V.hints(s);
   return (
     <>
-      <h1 class="title">Akademia pod Krzywą Wieżą</h1>
       <section class="goal">
         <span class="overline gold">Następny cel</span>
         <div class="goal-row">

@@ -46,7 +46,8 @@ function dayEvent(x: unknown): DayEvent | null {
   if (!isObj(x)) return null;
   if (x.kind === 'spell') return { kind: 'spell', index: int(x.index, 0, 0, SPELLS.length - 1) };
   if (x.kind === 'duel') return { kind: 'duel', index: int(x.index, 0, 0, DUELS.length - 1) };
-  if (x.kind === 'tavern' || x.kind === 'janitor' || x.kind === 'tutor') return { kind: x.kind, index: 0 };
+  // Nieznane rodzaje, w tym usunięta promocja w karczmie ze starszych zapisów, stają się dniem bez wydarzenia.
+  if (x.kind === 'janitor' || x.kind === 'tutor') return { kind: x.kind, index: 0 };
   return null;
 }
 

@@ -3,7 +3,7 @@ export type StatKey = 'w' | 'wo' | 'h';
 export type GearKey = 'wand' | 'robe' | 'amulet' | 'hat';
 export type AssetKey = 'sowa' | 'grzadka' | 'kociol' | 'szklarnia';
 export type HouseKey = 'puchacz' | 'salamandra' | 'jez' | 'wydra';
-export type EventKind = 'spell' | 'duel' | 'tavern' | 'janitor' | 'tutor';
+export type EventKind = 'spell' | 'duel' | 'janitor' | 'tutor';
 
 /** Wydarzenie dnia. `index` wskazuje zaklęcie albo przeciwnika dnia; dla pozostałych rodzajów jest zerem. */
 export interface DayEvent {

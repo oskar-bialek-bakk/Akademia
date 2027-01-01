@@ -341,7 +341,7 @@ export const houseName = (s: GameState) => houseOf(s)?.name ?? '';
 
 /* ---------- wydarzenia, sesja, porównanie z poprzednim semestrem ---------- */
 
-export type Place = 'home' | 'spells' | 'duels' | 'tavern' | 'workshop';
+export type Place = 'home' | 'spells' | 'duels' | 'workshop';
 
 /**
  * To, co dziś jest inaczej niż zwykle. Dziedziniec pokazuje wszystko, a pozostałe
@@ -357,7 +357,6 @@ export function today(s: GameState, place: Place = 'home'): string[] {
   if (e?.kind === 'duel' && show('duels')) {
     lines.push(`Przeciwnik dnia: ${DUELS[e.index].name}. Wygrana daje dziś podwójne statystyki.`);
   }
-  if (e?.kind === 'tavern' && show('tavern')) lines.push('Promocja w karczmie: eliksiry dziś o połowę tańsze.');
   if (e?.kind === 'janitor' && show('spells')) lines.push('Woźny ma wolne: dziś wpadka nie kończy się szlabanem.');
   if (e?.kind === 'tutor' && show('workshop')) lines.push('Dzień otwarty: korepetycje dziś o 30% tańsze.');
   if (inSession(s) && show('spells')) {

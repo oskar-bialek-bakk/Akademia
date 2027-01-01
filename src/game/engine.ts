@@ -24,7 +24,6 @@ import {
   SPARKS_PER_DAY,
   SPELLS,
   STAT_NAMES,
-  TAVERN_SALE,
   TUTOR_SALE,
   type AssetDef,
   type HouseDef,
@@ -129,15 +128,15 @@ export function rollEvent(s: GameState, rng: Rng): DayEvent {
   const p = power(s);
   const r = rng();
   const pick = (candidates: number[]) => (candidates.length ? candidates[Math.floor(rng() * candidates.length)] : 0);
-  if (r < 0.35) {
+  if (r < 0.4) {
     const ok = SPELLS.map((_, i) => i).filter((i) => spellChance(p, spellDiff(s, i)) > 0 && teaches(p, spellDiff(s, i)));
     return { kind: 'spell', index: pick(ok) };
   }
-  if (r < 0.6) {
+  if (r < 0.7) {
     const ok = DUELS.map((_, i) => i).filter((i) => duelChance(p, duelPower(s, i)) > 0 && teaches(p, duelPower(s, i)));
     return { kind: 'duel', index: pick(ok) };
   }
-  return { kind: r < 0.74 ? 'tavern' : r < 0.87 ? 'janitor' : 'tutor', index: 0 };
+  return { kind: r < 0.85 ? 'janitor' : 'tutor', index: 0 };
 }
 
 export function power(s: GameState): number {
@@ -209,7 +208,7 @@ export const bribeCost = (s: GameState) => 10 + Math.round(s.renoma * 0.6);
 export const herbsCost = (s: GameState) => 15 + Math.round(s.renoma / 20);
 export const fullCost = (s: GameState) => 60 + Math.round(s.renoma / 6);
 export const elixirPrice = (s: GameState, i: number) =>
-  Math.max(1, Math.round(ELIXIRS[i].price * (1 + s.sat / 50) * (eventOn(s, 'tavern') ? TAVERN_SALE : 1)));
+  Math.round(ELIXIRS[i].price * (1 + s.sat / 50));
 export const elixirMana = (s: GameState, i: number) =>
   Math.round(ELIXIRS[i].mana * (1 - s.sat / 150));
 export const sealsFor = (renoma: number) => Math.floor(Math.sqrt(renoma / 40));

@@ -181,10 +181,10 @@ export function hints(s: GameState) {
   const castable = SPELLS.filter((d) => spellChance(p, d.diff) > 0).length;
   const beatable = DUELS.filter((d) => duelChance(p, d.power) > 0).length;
   return {
-    spells: `${castable} z ${SPELLS.length} w zasięgu`,
-    duels: s.grudge ? 'rewanż czeka' : `${beatable} z ${DUELS.length} w zasięgu`,
+    spells: `${castable}/${SPELLS.length} w zasięgu`,
+    duels: s.grudge ? 'rewanż czeka' : `${beatable}/${DUELS.length} w zasięgu`,
     tavern: s.renoma < PROTECTED_BELOW ? 'pod ochroną' : `ryzyko ${s.risk}%`,
-    workshop: s.pending > 0 ? `do odbioru ${s.pending}` : 'sprzęt i chowańce',
+    workshop: s.pending > 0 ? `do odbioru ${s.pending}` : 'moc i dochód',
     chronicle: `${place(s)}. miejsce · ${s.seals} pieczęci`,
   };
 }

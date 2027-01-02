@@ -90,7 +90,7 @@ W Pracowni można za dukaty podnieść wybraną statystykę. Lekcja daje 5% jej 
 
 ### Drabinki
 
-Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
+Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Drabinki nie mają końca: za ostatnią nazwaną pozycją są kolejne kręgi (II, III...) z nazwami z ostatnich pięciu pozycji, wyliczane w `spellAt` i `duelAt`. Lista pokazuje całą nazwaną część, a ponad nią wszystko w zasięgu i dwie następne pozycje. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
 
 ### Renoma za majątek
 

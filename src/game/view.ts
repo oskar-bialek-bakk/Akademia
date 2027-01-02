@@ -1,7 +1,6 @@
 import {
   ASSETS,
   DAYS,
-  DUELS,
   ELIXIRS,
   EVENT_BONUS,
   GEAR,
@@ -9,7 +8,6 @@ import {
   VAULT_INTEREST,
   HOUSES,
   PROTECTED_BELOW,
-  SPELLS,
   STAT_NAMES,
 } from './data';
 import {
@@ -25,8 +23,12 @@ import {
   canTrain,
   coinMult,
   difficulty,
+  duelAt,
   duelChance,
   duelCost,
+  duelCount,
+  spellAt,
+  spellCount,
   duelGainText,
   duelGains,
   duelPower,
@@ -86,7 +88,8 @@ export interface PickRow {
 export function spellRows(s: GameState): PickRow[] {
   const p = power(s);
   const m = coinMult(s);
-  return SPELLS.map((d, i) => {
+  return Array.from({ length: spellCount(s) }, (_, i) => {
+    const d = spellAt(i);
     const diff = spellDiff(s, i);
     const chance = spellChance(p, diff);
     const tone = toneOf(chance);
@@ -136,7 +139,7 @@ function duelRow(s: GameState, id: number, name: string, opp: number, base: numb
 }
 
 export const duelRows = (s: GameState): PickRow[] =>
-  DUELS.map((d, i) => duelRow(s, i, d.name, duelPower(s, i), d.power));
+  Array.from({ length: duelCount(s) }, (_, i) => duelRow(s, i, duelAt(i).name, duelPower(s, i), duelAt(i).power));
 
 export function grudgeRow(s: GameState): PickRow | null {
   const g = s.grudge;
@@ -161,7 +164,7 @@ export interface ActionBar {
 export function actionBar(s: GameState, kind: 'spell' | 'duel'): ActionBar {
   const p = power(s);
   const isDuel = kind === 'duel';
-  const spell = SPELLS[s.sel];
+  const spell = spellAt(s.sel);
   const opp =
     s.selD === -1
       ? s.grudge
@@ -169,7 +172,7 @@ export function actionBar(s: GameState, kind: 'spell' | 'duel'): ActionBar {
         : null
       : s.selD === null
         ? null
-        : { name: DUELS[s.selD].name, power: duelPower(s, s.selD) };
+        : { name: duelAt(s.selD).name, power: duelPower(s, s.selD) };
   const noPick = isDuel && !opp;
   const chance = isDuel ? (opp ? duelChance(p, opp.power) : 0) : spellChance(p, spellDiff(s, s.sel));
   const cost = isDuel ? duelCost(s) : spell.cost;
@@ -221,20 +224,22 @@ export interface Goal {
 /** Najbliższe zaklęcie poza zasięgiem i postęp mocy w jego stronę. */
 export function goal(s: GameState): Goal {
   const p = power(s);
-  const at = SPELLS.findIndex((_, i) => spellChance(p, spellDiff(s, i)) === 0);
-  if (at < 0) return { name: 'Cała drabinka w zasięgu', note: 'Teraz liczy się już tylko renoma', pct: 100 };
-  const next = SPELLS[at];
+  // Drabinka nie ma końca, więc zawsze jest jakieś następne zaklęcie poza zasięgiem.
+  let at = 0;
+  while (at < spellCount(s) - 1 && spellChance(p, spellDiff(s, at)) > 0) at++;
+  const next = spellAt(at);
   const need = spellReach(spellDiff(s, at));
   return { name: next.name, note: `Brakuje ${Math.max(1, need - p)} mocy`, pct: Math.min(100, Math.round((p / need) * 100)) };
 }
 
 export function hints(s: GameState) {
   const p = power(s);
-  const castable = SPELLS.filter((_, i) => spellChance(p, spellDiff(s, i)) > 0).length;
-  const beatable = DUELS.filter((_, i) => duelChance(p, duelPower(s, i)) > 0).length;
+  const count = (n: number, ok: (i: number) => boolean) => Array.from({ length: n }, (_, i) => i).filter(ok).length;
+  const castable = count(spellCount(s), (i) => spellChance(p, spellDiff(s, i)) > 0);
+  const beatable = count(duelCount(s), (i) => duelChance(p, duelPower(s, i)) > 0);
   return {
-    spells: `${castable}/${SPELLS.length} w zasięgu`,
-    duels: s.grudge ? 'rewanż czeka' : `${beatable}/${DUELS.length} w zasięgu`,
+    spells: `${castable} w zasięgu`,
+    duels: s.grudge ? 'rewanż czeka' : `${beatable} w zasięgu`,
     tavern: s.renoma < PROTECTED_BELOW ? 'pod ochroną' : `ryzyko ${s.risk}%`,
     workshop: s.pending > 0 ? `do odbioru ${s.pending}` : 'moc i dochód',
     chronicle: `${place(s)}. miejsce · ${s.seals} pieczęci`,
@@ -376,10 +381,10 @@ export function today(s: GameState, place: Place = 'home'): string[] {
   const e = s.over ? null : s.event;
   const show = (where: Place) => place === 'home' || place === where;
   if (e?.kind === 'spell' && show('spells')) {
-    lines.push(`Zaklęcie dnia: ${SPELLS[e.index].name}. Dziś daje podwójne dukaty i naukę.`);
+    lines.push(`Zaklęcie dnia: ${spellAt(e.index).name}. Dziś daje podwójne dukaty i naukę.`);
   }
   if (e?.kind === 'duel' && show('duels')) {
-    lines.push(`Przeciwnik dnia: ${DUELS[e.index].name}. Wygrana daje dziś podwójne statystyki.`);
+    lines.push(`Przeciwnik dnia: ${duelAt(e.index).name}. Wygrana daje dziś podwójne statystyki.`);
   }
   if (e?.kind === 'janitor' && show('spells')) lines.push('Woźny ma wolne: dziś wpadka nie kończy się szlabanem.');
   if (e?.kind === 'tutor' && show('workshop')) lines.push('Dzień otwarty: korepetycje dziś o 30% tańsze.');
@@ -451,4 +456,12 @@ export function renomaBreakdown(s: GameState) {
       `${s.renoma} za czyny + ${wealthRenoma(s)} za majątek ` +
       `(${wealth(s)} duk.: sakiewka, skrytka, zbiory i wartość odsprzedaży chowańców; 1 punkt za 20 duk.)`,
   };
+}
+
+/** Krótki zapis dużych liczb na wąski pasek statystyk: 9966, 10,2 tys., 1,5 mln. */
+export function compact(n: number): string {
+  const one = (x: number) => x.toFixed(1).replace('.', ',').replace(',0', '');
+  if (n < 10000) return String(n);
+  if (n < 999950) return `${n < 100000 ? one(n / 1000) : Math.round(n / 1000)} tys.`;
+  return `${one(n / 1e6)} mln`;
 }

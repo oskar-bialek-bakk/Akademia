@@ -1,4 +1,4 @@
-import { ASSETS, DAYS, DUELS, GEAR, HOUSES, SPELLS } from './data';
+import { ASSETS, DAYS, DUELS, GEAR, HOUSES, LADDER_MAX, SPELLS } from './data';
 import { fresh } from './engine';
 import type { DayEvent, GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Tab, Track } from './types';
 
@@ -44,8 +44,8 @@ function grudge(x: unknown): Grudge | null {
 
 function dayEvent(x: unknown): DayEvent | null {
   if (!isObj(x)) return null;
-  if (x.kind === 'spell') return { kind: 'spell', index: int(x.index, 0, 0, SPELLS.length - 1) };
-  if (x.kind === 'duel') return { kind: 'duel', index: int(x.index, 0, 0, DUELS.length - 1) };
+  if (x.kind === 'spell') return { kind: 'spell', index: int(x.index, 0, 0, LADDER_MAX - 1) };
+  if (x.kind === 'duel') return { kind: 'duel', index: int(x.index, 0, 0, LADDER_MAX - 1) };
   // Nieznane rodzaje, w tym usunięta promocja w karczmie ze starszych zapisów, stają się dniem bez wydarzenia.
   if (x.kind === 'janitor' || x.kind === 'tutor') return { kind: x.kind, index: 0 };
   return null;
@@ -86,9 +86,10 @@ export function sanitize(raw: unknown): GameState | null {
   s.detention = raw.detention === true;
   s.over = raw.over === true;
   s.tab = TABS.includes(raw.tab as Tab) ? (raw.tab as Tab) : 'home';
-  s.sel = int(raw.sel, 0, 0, SPELLS.length - 1);
+  // Drabinki nie mają końca, więc wybór może wskazywać pozycję daleko za nazwaną listą.
+  s.sel = int(raw.sel, 0, 0, LADDER_MAX - 1);
   s.grudge = grudge(raw.grudge);
-  s.selD = raw.selD === null ? null : int(raw.selD, 0, -1, DUELS.length - 1);
+  s.selD = raw.selD === null ? null : int(raw.selD, 0, -1, LADDER_MAX - 1);
   if (s.selD === -1 && !s.grudge) s.selD = null;
   s.last = notice(raw.last);
 

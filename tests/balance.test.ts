@@ -38,13 +38,33 @@ describe('tempo gry', () => {
           expect(c[2].reach, 'trzeci semestr nie kończy jeszcze drabinki').toBeLessThan(SPELLS.length);
           expect(c[2].reach).toBeGreaterThanOrEqual(14);
           expect(c[5].reach, 'szósty semestr jest blisko szczytu').toBeGreaterThanOrEqual(16);
-          expect(c[5].power).toBeGreaterThan(c[0].power * 3);
+          // kolejne semestry mają być wyraźnie szybsze, ale bez lawiny: szósty kończy się mocą
+          // kilka razy większą niż pierwszy, a nie kilkadziesiąt
+          expect(c[5].power).toBeGreaterThan(c[0].power * 1.8);
+          expect(c[5].power).toBeLessThan(c[0].power * 12);
           // rywale mają być w grze, ale rozsądny gracz nie kończy ostatni
           for (const sem of c) expect(sem.place).toBeLessThanOrEqual(3);
         }
       });
     }
   }
+});
+
+describe('pieczęcie przyspieszają grę równym tempem', () => {
+  // Pieczęci przybywa ok. 10 na semestr. Każde kolejne 40 ma mnożyć moc na koniec semestru
+  // przez podobny czynnik; gdyby ten czynnik rósł, późne semestry znowu uciekałyby w kosmos.
+  it('każde kolejne 40 pieczęci mnoży końcową moc kilka razy, a nie kilkadziesiąt', () => {
+    for (const style of ['mixed', 'spells'] as const) {
+      const end = (seals: number) =>
+        avg([7, 8, 9].map((seed) => G.power(playSemester(G.fresh(1, 0, seals), seeded(seed), style, 'jez'))));
+      const steps = [0, 40, 80, 120].map(end);
+      for (let i = 1; i < steps.length; i++) {
+        const ratio = steps[i] / steps[i - 1];
+        expect(ratio, `${style}, ${i * 40} pieczęci`).toBeGreaterThan(1.3);
+        expect(ratio, `${style}, ${i * 40} pieczęci`).toBeLessThan(9);
+      }
+    }
+  });
 });
 
 describe('domy są wyrównane', () => {

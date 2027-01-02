@@ -6,7 +6,13 @@ export const SPARKS_PER_DAY = 3;
 export const SPARKS_CAP = 8;
 export const MANA_PER_DAY = 40;
 export const SAT_DECAY = 6;
+/**
+ * Pieczęć dziekana daje na stałe +3% dukatów i +2% nauki. Nauka dostaje mniej celowo:
+ * tempo wzrostu mocy w semestrze zależy od niej wykładniczo, więc przy równej premii
+ * każdy kolejny semestr kończył się mocą kilka razy większą od poprzedniego.
+ */
 export const SEAL_BONUS = 0.03;
+export const SEAL_LEARN_BONUS = 0.02;
 /**
  * Drabinki nie mają końca. Po ostatniej nazwanej pozycji każda kolejna jest o 40%
  * trudniejsza i bierze nazwę z ostatnich pięciu, z kolejnym numerem kręgu (II, III...).
@@ -191,11 +197,17 @@ export const VAULT_MIN = 20;
 
 export const OLDER_STUDENTS = ['Gerwazy Kieł', 'Amelia Cierń', 'Protazy Żuk', 'Kordula Mgła'];
 
-export const RIVALS: { name: string; start: number; rate: number }[] = [
-  { name: 'Bazyli Mruk', start: 4, rate: 18 },
-  { name: 'Hortensja Wężyk', start: 2, rate: 30 },
-  { name: 'Teofil Sadza', start: 6, rate: 9 },
+/** Rywale. `share` to część wyniku najlepszego z nich, do której dany rywal dochodzi na koniec semestru. */
+export const RIVALS: { name: string; start: number; share: number }[] = [
+  { name: 'Bazyli Mruk', start: 4, share: 0.6 },
+  { name: 'Hortensja Wężyk', start: 2, share: 1 },
+  { name: 'Teofil Sadza', start: 6, share: 0.3 },
 ];
+/** Renoma najlepszego rywala na koniec pierwszego semestru i jej wzrost w kolejnych, gdy nie ma do czego się odnieść. */
+export const RIVAL_BASE = 3400;
+export const RIVAL_SEM_GROWTH = 0.25;
+/** Najlepszy rywal celuje w tyle razy więcej renomy, niż gracz miał na koniec poprzedniego semestru. */
+export const RIVAL_MARGIN = 1.1;
 
 export const STAT_NAMES = { w: 'Wiedza', wo: 'Wola', h: 'Hart' } as const;
 

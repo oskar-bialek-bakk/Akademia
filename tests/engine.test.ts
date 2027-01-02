@@ -6,6 +6,7 @@ import {
   actionBar,
   assetRows,
   compact,
+  sealsText,
   renomaBreakdown,
   comparison,
   difficultyText,
@@ -261,6 +262,54 @@ describe('zbiory z procentem składanym', () => {
     end = G.endDay(end, always(0.5));
     expect(end.over).toBe(true);
     expect(G.newSemester(end).pending).toBe(0);
+  });
+});
+
+describe('pieczęcie', () => {
+  it('liczba za semestr rośnie z renomą, ale coraz wolniej', () => {
+    expect([0, 100, 1500, 5000, 33000, 116000, 1e6].map(G.sealsFor)).toEqual([0, 3, 7, 10, 16, 22, 37]);
+  });
+
+  it('pieczęć daje +3% dukatów i +2% nauki', () => {
+    const s: GameState = { ...G.fresh(), seals: 50, house: 'puchacz' };
+    expect(G.mult(s)).toBeCloseTo(2.5);
+    expect(G.coinMult(s)).toBeCloseTo(2.5);
+    expect(G.sealLearn(s)).toBeCloseTo(2);
+    expect(G.learnMult(s, 'w')).toBeCloseTo(3); // z premią domu do Wiedzy
+    expect(G.learnMult(s, 'wo')).toBeCloseTo(2);
+    expect(sealsText(s)).toBe('Pieczęcie dziekana: 50 (+150% dukatów, +100% nauki)');
+  });
+
+  it('więcej pieczęci nie zawyża renomy za ten sam majątek w przeliczeniu na zarobki', () => {
+    const plain: GameState = { ...G.fresh(), coins: 20000 };
+    const sealed: GameState = { ...plain, seals: 50, coins: 50000 }; // zarabia 2,5 raza więcej
+    expect(G.ducatsPerRenoma(plain)).toBe(20);
+    expect(G.ducatsPerRenoma(sealed)).toBe(50);
+    expect(G.wealthRenoma(sealed)).toBe(G.wealthRenoma(plain));
+  });
+});
+
+describe('rywale gonią gracza', () => {
+  it('w pierwszym semestrze celują w stałą podstawę', () => {
+    expect(G.rivalTarget(1, null)).toBe(3400);
+    expect(G.rivalTarget(3, null)).toBe(5100);
+    expect(G.rivalTarget(3, { p: [], r: [] })).toBe(5100); // pusty przebieg to brak punktu odniesienia
+  });
+
+  it('w kolejnych celują w wynik gracza z poprzedniego semestru z zapasem 10%', () => {
+    const prev = { p: [10, 500], r: [100, 20000] };
+    expect(G.rivalTarget(2, prev)).toBe(22000);
+    expect(G.rivalTarget(2, { p: [5], r: [50] })).toBe(4250); // słaby semestr: zostaje podstawa
+  });
+
+  it('najlepszy rywal kończy semestr w okolicach celu, pozostali proporcjonalnie niżej', () => {
+    let s = G.fresh(2, 0, 0, { p: [1], r: [20000] });
+    for (let i = 0; i < 20; i++) s = G.endDay(s, always(0.5)); // los dokładnie średni
+    const rivals = s.rivals.map((r) => r.renoma).sort((a, b) => b - a);
+    expect(rivals[0]).toBeGreaterThan(21000);
+    expect(rivals[0]).toBeLessThan(23000);
+    expect(rivals[1] / rivals[0]).toBeCloseTo(0.6, 1);
+    expect(rivals[2] / rivals[0]).toBeCloseTo(0.3, 1);
   });
 });
 
@@ -595,17 +644,20 @@ describe('drabinki bez końca', () => {
 
 describe('zapis dużych liczb', () => {
   it('pasek statystyk skraca liczby od 10 tysięcy w górę', () => {
-    expect([0, 9999, 10000, 10227, 14233, 99949, 123456, 999949, 1500000].map(compact)).toEqual([
+    expect([0, 9999, 10000, 10227, 14233, 99949, 123456, 999499, 999500, 1500000].map(compact)).toEqual([
       '0',
       '9999',
-      '10 tys.',
-      '10,2 tys.',
-      '14,2 tys.',
-      '99,9 tys.',
-      '123 tys.',
-      '1000 tys.',
-      '1,5 mln',
+      '10k',
+      '10,2k',
+      '14,2k',
+      '99,9k',
+      '123k',
+      '999k',
+      '1M',
+      '1,5M',
     ]);
+    // żadna skrócona liczba nie ma spacji, więc nie złamie się w pasku na dwie linie
+    for (const n of [10000, 14233, 250000, 3e6]) expect(compact(n)).not.toContain(' ');
   });
 });
 
@@ -776,11 +828,12 @@ describe('semestr', () => {
     let s: GameState = { ...G.fresh(), renoma: 4000, coins: 999, w: 500 };
     for (let i = 0; i < 20; i++) s = G.endDay(s, always(0.5));
     expect(s.over).toBe(true);
-    expect(s.earned).toBe(10);
+    expect(s.earned).toBe(9); // 1,2 * 4049^0,25 = 9,57
     const next = G.newSemester(s);
     // rekord to renoma za czyny (4000) plus za majątek (999 dukatów to 49 punktów)
-    expect(next).toMatchObject({ sem: 2, seals: 10, best: 4049, day: 1, coins: 30, w: 8, renoma: 0 });
-    expect(G.mult(next)).toBeCloseTo(1.3);
+    expect(next).toMatchObject({ sem: 2, seals: 9, best: 4049, day: 1, coins: 30, w: 8, renoma: 0 });
+    expect(G.mult(next)).toBeCloseTo(1.27); // dukaty: +3% za pieczęć
+    expect(G.sealLearn(next)).toBeCloseTo(1.18); // nauka: +2% za pieczęć
     expect(next.house).toBeNull(); // dom wybiera się od nowa
     expect(next.lessons).toBe(0);
   });

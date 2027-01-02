@@ -311,7 +311,6 @@ function SlotsCard({ s }: { s: GameState }) {
 
 export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; reset: () => void; saved: boolean }) {
   const { s } = p;
-  const pct = Math.round((G.mult(s) - 1) * 100);
   const house = G.houseOf(s);
   const cmp = V.comparison(s);
   const harder = V.difficultyText(s);
@@ -334,9 +333,7 @@ export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; re
           </div>
         </div>
       )}
-      <p class="card is-gold">
-        Pieczęcie dziekana: {s.seals} (+{pct}% dukatów i nauki)
-      </p>
+      <p class="card is-gold">{V.sealsText(s)}</p>
       <div class="card stack">
         <div class="name-row">
           <span class="strong">Renoma: {rb.total}</span>

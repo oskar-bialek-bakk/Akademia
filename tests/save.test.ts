@@ -33,7 +33,7 @@ function memoryStore() {
 function midGame(): GameState {
   const rng = seeded(3);
   let s = G.fresh();
-  for (let i = 0; i < 300; i++) s = botStep(s, rng, 'mixed');
+  for (let i = 0; i < 300; i++) s = botStep(s, rng, 'casual');
   return s;
 }
 
@@ -178,9 +178,9 @@ describe('zapis z wersji 2', () => {
     const next = G.newSemester(s);
     expect(next.seals).toBe(62);
     expect(G.mult(next)).toBeCloseTo(2.86);
-    expect(G.sealLearn(next)).toBeCloseTo(2.24);
-    // rywale nie gonią wyniku ze starych zasad: w tym jednym semestrze celują w stałą podstawę
-    expect(G.rivalTarget(next.sem, next.prev)).toBe(6800);
+    expect(G.sealLearn(next)).toBeCloseTo(2.86);
+    // rywale nie gonią wyniku ze starych zasad: w tym jednym semestrze celują w podstawę dla 62 pieczęci
+    expect(G.rivalTarget(next.seals, next.prev)).toBe(43542);
   });
 
   it('pierwszy semestr nie ma czego przeliczać, a przeliczenie nigdy nie dodaje pieczęci', () => {
@@ -193,6 +193,41 @@ describe('zapis z wersji 2', () => {
     const state = { ...G.fresh(4, 5000, 63), day: 5 };
     expect(parse(serialize(state))!.seals).toBe(63);
     expect(parse(serialize(state))!.best).toBe(5000);
+  });
+});
+
+describe('zapis z wersji 3', () => {
+  // W wersji 4 zmienił się wzór na naukę i ceny w karczmie, więc wyniki ze starych zasad nie są już miarą.
+  const v3 = (patch: Partial<ReturnType<typeof G.fresh>>) =>
+    JSON.stringify({ v: 3, savedAt: '2027-01-02T00:00:00.000Z', state: { ...G.fresh(), ...patch } });
+  const track = { p: new Array(20).fill(25900), r: new Array(20).fill(138231) };
+
+  it('na ekranie końca semestru: pieczęcie zostają, a rywale w następnym nie gonią starego wyniku', () => {
+    // stan ze zgłoszenia: koniec semestru 5, 62 pieczęcie i 23 przyznane, renoma 138 231
+    const s = parse(v3({ sem: 5, seals: 62, earned: 23, over: true, day: 20, renoma: 98804, best: 138231, track }))!;
+    expect(s).toMatchObject({ sem: 5, seals: 62, earned: 23, over: true, best: 0, prev: null });
+    expect(s.track.r).toEqual([]);
+    const next = G.newSemester(s);
+    expect(next.seals).toBe(85);
+    const target = G.rivalTarget(85, null);
+    expect(target).toBe(58928);
+    expect(next.rivals.map((r) => Math.round(r.rate * 114.5))).toEqual([35357, 58928, 17678]);
+  });
+
+  it('w trakcie semestru: rywale dostają tempo według nowych zasad, a postęp gracza zostaje', () => {
+    const started = G.newSemester({ ...G.fresh(5, 0, 62), over: true, earned: 23, track });
+    expect(Math.round(started.rivals[1].rate * 114.5)).toBe(152054); // pogoń za 138 231 z zapasem 10%
+    const s = parse(v3({ ...started, day: 4, w: 900, coins: 1234, sat: 45 }))!;
+    expect(s.rivals.map((r) => Math.round(r.rate * 114.5))).toEqual([35357, 58928, 17678]);
+    expect(s).toMatchObject({ sem: 6, seals: 85, day: 4, w: 900, coins: 1234, sat: 45, prev: null });
+  });
+
+  it('zapis w bieżącej wersji wczytuje się bez zmian', () => {
+    const started = G.newSemester({ ...G.fresh(5, 0, 62), over: true, earned: 23, track });
+    const s = parse(serialize({ ...started, best: 777 }))!;
+    expect(Math.round(s.rivals[1].rate * 114.5)).toBe(152054);
+    expect(s.best).toBe(777);
+    expect(s.prev).toEqual(track);
   });
 });
 
@@ -237,7 +272,7 @@ describe('sanitize', () => {
   it('oczyszczony stan da się dalej rozgrywać', () => {
     const rng = seeded(9);
     let s = sanitize({ day: 19, renoma: 1e30, w: 1e30, own: { sowa: 3.7 }, rivals: 'brak', log: [{ t: 'x' }] })!;
-    for (let i = 0; i < 200; i++) s = s.over ? G.newSemester(s) : botStep(s, rng, 'mixed');
+    for (let i = 0; i < 200; i++) s = s.over ? G.newSemester(s) : botStep(s, rng, 'casual');
     expect(Number.isFinite(G.power(s))).toBe(true);
   });
 });

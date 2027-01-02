@@ -49,7 +49,7 @@ Zapis jest lokalny. Wyczyszczenie danych przeglądarki kasuje grę, a jedyną ko
 
 Gdy przy starcie trafi się zapis, którego nie da się odczytać (uszkodzony wpis albo zapis z nowszej wersji gry otwarty w starszej), gra zaczyna od nowa, ale najpierw odkłada stary zapis pod kluczem `akademia.save.bak` i pokazuje ostrzeżenie. Kopię, którą bieżąca wersja potrafi odczytać, można przywrócić w panelu „Zapis gry".
 
-Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`, obecnie 3); stare zapisy przekształca funkcja `migrate` w tym samym pliku. Przejście z wersji 1 na 2 przenosi zapamiętany wybór zaklęcia i przeciwnika na nową numerację drabinek. Przejście z 2 na 3 przelicza pieczęcie na nowy wzór i zeruje rekord oraz przebieg semestru, bo pochodzą ze starych zasad.
+Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`, obecnie 4); stare zapisy przekształca funkcja `migrate` w tym samym pliku. Przejście z wersji 1 na 2 przenosi zapamiętany wybór zaklęcia i przeciwnika na nową numerację drabinek. Przejście z 2 na 3 przelicza pieczęcie na nowy wzór i zeruje rekord oraz przebieg semestru, bo pochodzą ze starych zasad. Przejście z 3 na 4 (nowy wzór na naukę i nowa karczma) zostawia pieczęcie, zeruje rekord i punkt odniesienia rywali, a w semestrze w toku ustawia rywalom tempo według nowych zasad.
 
 ## Układ kodu
 
@@ -69,7 +69,9 @@ Losowość jest wstrzykiwana do akcji jako parametr, więc testy używają gener
 
 ## Strojenie balansu
 
-Liczby są w `src/game/data.ts`, wzory w `src/game/engine.ts`. Test `tests/balance.test.ts` rozgrywa sześć semestrów każdym domem i dwoma stylami gry (same zaklęcia oraz zaklęcia z pojedynkami) i pilnuje tempa: pierwszy semestr ma się kończyć w okolicach 13. zaklęcia z 20, a ostatnie ma wchodzić w zasięg dopiero po kilku semestrach. Po każdej zmianie liczb warto go uruchomić.
+Liczby są w `src/game/data.ts`, wzory w `src/game/engine.ts`. Test `tests/balance.test.ts` rozgrywa sześć semestrów każdym domem i dwoma wzorcami gracza z `tests/helpers.ts`: starannym (`expert`) i zwykłym (`casual`). Po każdej zmianie liczb warto go uruchomić.
+
+Wzorzec staranny gra tak, jak gra się naprawdę, gdy zna się zasady: statystyki buduje pojedynkami z najmocniejszym pewnym przeciwnikiem, zaklęcia rzuca w sesji i wtedy, gdy brakuje dukatów. Jest skalibrowany na prawdziwym wyniku: przy zasadach sprzed tej przebudowy kończył piąty semestr z mocą 26 tysięcy i renomą za czyny 98 tysięcy, czyli tak jak gracz. Wcześniejsze wzorce grały dużo słabiej i prognozy na nich oparte myliły się kilkukrotnie.
 
 ### Domy
 
@@ -94,15 +96,18 @@ Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około
 
 ### Pieczęcie i tempo gry
 
-Tempo wzrostu mocy w semestrze zależy od mnożnika nauki wykładniczo, dlatego pieczęcie są dobrane tak, żeby każdy kolejny semestr był szybszy o stały czynnik, a nie o rosnący.
+Nauka rośnie wolniej niż moc pokonanego przeciwnika lub trudność zaklęcia: z potęgą 2/3 (`GAIN_EXP`). Wygrany pojedynek daje każdej statystyce 0,14 × moc przeciwnika^(2/3), udane zaklęcie jednej losowej 0,37 × trudność^(2/3), wszystko razy premia do nauki.
 
-- Pieczęci przybywa około 10 na semestr: wzór z pierwiastkiem czwartego stopnia daje 7 przy renomie 1500, 10 przy 5000 i 21 przy 100 000.
-- Pieczęć daje +3% dukatów (`SEAL_BONUS`) i +2% nauki (`SEAL_LEARN_BONUS`).
-- W symulacji moc na koniec semestru rośnie o 20-50% z semestru na semestr. Testy w `tests/balance.test.ts` pilnują, żeby szósty semestr kończył się mocą kilka razy większą niż pierwszy, a nie kilkadziesiąt, i żeby każde kolejne 40 pieczęci dawało podobny czynnik.
+Wcześniej przyrost był proporcjonalny do mocy przeciwnika. Każdy pojedynek dodawał więc stały procent mocy (około 2%), a przy kilkunastu dziennie moc rosła wykładniczo. Skutek: ten sam gracz kończył semestr z mocą 8 albo 26 tysięcy zależnie od tego, w które dni wypadł „przeciwnik dnia", a każda premia do nauki trafiała do wykładnika. Teraz moc rośnie mniej więcej jak sześcian liczby akcji: 10% więcej akcji to około 33% więcej mocy.
+
+- Pieczęci przybywa 12-20 na semestr: wzór z pierwiastkiem czwartego stopnia daje 7 przy renomie 1500, 10 przy 5000 i 21 przy 100 000.
+- Pieczęć daje +3% dukatów (`SEAL_BONUS`) i +3% nauki (`SEAL_LEARN_BONUS`).
+- Wygrany pojedynek daje renomę równą mocy przeciwnika podzielonej przez 25 (`DUEL_RENOMA`), zaklęcie trudności podzielonej przez 4. Statystyki buduje się więc walką, a wynik zaklęciami; wcześniej pojedynki dawały i więcej statystyk, i więcej renomy, więc zaklęcia były zbędne.
+- W symulacji gracz staranny kończy pierwszy semestr z mocą 1500-1900, a szósty z 12-18 tysiącami; moc rośnie o 30-80% z semestru na semestr. Rozrzut między rozgrywkami tego samego gracza mieści się w dwukrotności.
 
 ### Rywale
 
-Rywale gonią gracza. Najlepszy z nich celuje w renomę, którą gracz miał na koniec poprzedniego semestru, powiększoną o 10% (`RIVAL_MARGIN`), ale nie mniej niż stała podstawa (`RIVAL_BASE`, rosnąca o 25% na semestr). Pozostali dochodzą do 60% i 30% tego celu. Żeby być pierwszym, trzeba więc zagrać lepiej niż semestr wcześniej.
+Rywale gonią gracza. Najlepszy z nich celuje w renomę, którą gracz miał na koniec poprzedniego semestru, powiększoną o 10% (`RIVAL_MARGIN`), ale nie mniej niż podstawa, która rośnie z pieczęciami gracza: 10 000 × (1 + 0,03 × pieczęcie)^1,4 (`RIVAL_BASE`, `RIVAL_SEAL_EXP`). Podstawa odpowiada około 60% wyniku gracza starannego, więc rywale są w grze także wtedy, gdy nie ma wyniku z poprzedniego semestru. Pozostali dochodzą do 60% i 30% celu. Żeby być pierwszym, trzeba zagrać lepiej niż semestr wcześniej.
 
 ### Renoma za majątek
 
@@ -114,13 +119,14 @@ Renoma, która liczy się w rankingu, do rekordu i do pieczęci, to suma dwóch 
 
 ### Karczma i skrytka
 
-- **Eliksir:** jest jeden, „Płynna błyskawica". Odnawia całą manę za 1 iskrę i dukaty, a każdy podnosi przesycenie o 15%. Przesycony mag płaci więcej za słabszy efekt.
-- **Ziółka:** zbijają przesycenie do zera za dukaty, bez zużywania iskry. Cena to przesycenie razy (0,75 + renoma / 400).
+- **Eliksir:** jest jeden, „Płynna błyskawica". Zawsze odnawia całą manę, kosztuje 1 iskrę i dukaty i podnosi przesycenie o 5%. Przesycenie go nie osłabia, tylko podraża: każdy wypity eliksir zwiększa cenę następnego o 35% (`ELIXIR_STEP`), więc przy 50% przesycenia kosztuje 20 razy więcej. Cena przy zerowym przesyceniu to 5 + 0,075 × moc (`ELIXIR_BASE`, `ELIXIR_PER_POWER`), żeby karczma liczyła się także późno w semestrze.
+- **Kuracja:** zbija przesycenie do zera, nie zużywa iskry i kosztuje zawsze tyle, co 40 eliksirów przy zerowym przesyceniu (`CURE_ELIXIRS`). Opłaca się więc dopiero przy wyższym przesyceniu; gracz staranny bierze ją co kilka dni.
+- **Przesycenie** samo spada o 6 dziennie (w Domu Jeża o 9). Na ekranie eliksir, pasek przesycenia i kuracja są na jednej karcie.
 - **Skrytka:** dukaty w skrytce są bezpieczne przed zaczepką, która zabiera 20% sakiewki, ale trzeba je wypłacić, żeby coś kupić. Wpłata kosztuje 5% prowizji (`VAULT_FEE`), najmniejsza to 20 dukatów, wypłata jest darmowa. Dukaty w skrytce rosną o 3% dziennie (`VAULT_INTEREST`), więc po dwóch dniach odsetki pokrywają prowizję. Prowizja sprawia, że wpłata opłaca się dopiero przy wyższym ryzyku zaczepki. Na koniec semestru skrytka liczy się do renomy jak reszta majątku.
 
 ### Trudność semestrów, sesja i wydarzenia
 
-- **Rosnąca trudność:** w każdym kolejnym semestrze zaklęcia i przeciwnicy wymagają o 8% więcej mocy niż w pierwszym (`SEMESTER_DIFFICULTY`). Nagrody liczą się nadal od trudności bazowej, więc ta zmiana częściowo równoważy premię z pieczęci.
+- **Rosnąca trudność:** w każdym kolejnym semestrze zaklęcia i przeciwnicy wymagają o 8% więcej mocy niż w pierwszym (`SEMESTER_DIFFICULTY`), najwyżej dwa razy więcej (`DIFFICULTY_MAX`); bez tej granicy w bardzo późnym semestrze nie dałoby się rzucić pierwszego zaklęcia. Nagrody liczą się nadal od trudności bazowej, więc ta zmiana częściowo równoważy premię z pieczęci.
 - **Sesja egzaminacyjna:** w ostatnich trzech dniach semestru zaklęcia dają +50% dukatów i renomy.
 - **Wydarzenie dnia:** od drugiego dnia semestru losuje się jedno z czterech. Zaklęcie dnia daje podwójne dukaty i naukę, przeciwnik dnia podwójne statystyki (oba wybierane spośród tych, które są w zasięgu i jeszcze uczą). Pozostałe to wolne woźnego (wpadka bez szlabanu) i dzień otwarty (korepetycje o 30% taniej). Losowanie jest w `rollEvent` w `src/game/engine.ts`.
 - **Zbiory z procentem składanym:** dochód z chowańców czeka na odbiór w Pracowni. Nieodebrany rośnie co dzień o 5% (`HARVEST_INTEREST`) i nie grozi mu zaczepka w karczmie. Na koniec semestru liczy się do renomy także bez odbioru.
@@ -131,7 +137,8 @@ Najważniejsze wzory:
 - moc = (Wiedza + Wola + Hart / 2) / 3 + sprzęt
 - szansa zaklęcia rośnie liniowo od 0% przy 80% trudności do 100% przy 115%
 - w pojedynku moc gracza jest mnożona przez los z przedziału 0,75-1,25 i porównywana z mocą przeciwnika
-- pieczęcie za semestr = część całkowita z 1,2 × pierwiastek czwartego stopnia z renomy; każda daje +3% dukatów i +2% nauki
+- nauka za pojedynek = 0,14 × moc przeciwnika^(2/3) na każdą statystykę, za zaklęcie = 0,37 × trudność^(2/3) na jedną
+- pieczęcie za semestr = część całkowita z 1,2 × pierwiastek czwartego stopnia z renomy; każda daje +3% dukatów i nauki
 
 ## Co dalej
 

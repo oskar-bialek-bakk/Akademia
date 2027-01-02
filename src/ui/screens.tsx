@@ -132,46 +132,45 @@ export function Duels({ s, act }: { s: GameState; act: Act }) {
 }
 
 export function Tavern({ s, act }: { s: GameState; act: Act }) {
-  const cure = V.cureRow(s);
+  const tv = V.tavern(s);
   const vault = V.vault(s);
   return (
     <section class="screen">
       <div class="screen-head">
         <h2 class="h2">Karczma Pod Kociołkiem</h2>
         <p class="muted">
-          Eliksir przywraca całą manę od ręki. Kosztuje 1 iskrę i podnosi przesycenie, a przesycony mag płaci więcej za
-          słabszy efekt.
+          Eliksir zawsze przywraca całą manę. Przesycenie go nie osłabia, tylko podraża, a kuracja zbija je do zera.
         </p>
       </div>
-      <div class="grid">
-        {V.elixirRows(s).map((e, i) => (
-          <div class="card row">
-            <div class="row-text">
-              <span class="card-name">{e.name}</span>
-              <span class="muted small">{e.effect}</span>
-            </div>
-            <button class="btn-gold btn-price" disabled={e.disabled} onClick={() => act((x) => G.drink(x, i, rng))}>
-              {e.price}
-            </button>
+      <div class="card stack tavern">
+        <div class="name-row">
+          <div class="row-text">
+            <span class="card-name">{tv.name}</span>
+            <span class="muted small">{tv.effect}</span>
+            {tv.note && <span class="rose small">{tv.note}</span>}
           </div>
-        ))}
-      </div>
-      <p class="card">{V.riskText(s)}</p>
-      <div class="card stack">
+          <button class="btn-gold btn-price" disabled={tv.drinkDisabled} onClick={() => act((x) => G.drink(x, 0, rng))}>
+            {tv.price}
+          </button>
+        </div>
         <div class="meter">
           <div class="meter-row">
-            <span>Przesycenie, samo spada o {G.perks(s).satDecay} dziennie</span>
-            <span class="rose strong">{s.sat}%</span>
+            <span>{tv.satText}</span>
+            <span class="rose strong">{tv.sat}%</span>
           </div>
           <div class="bar bar-thin">
-            <div class="bar-fill bar-rose" style={{ width: `${s.sat}%` }} />
+            <div class="bar-fill bar-rose" style={{ width: `${tv.sat}%` }} />
           </div>
         </div>
-        <button class="btn-gold" disabled={cure.disabled} onClick={() => act(G.cleanse)}>
-          {cure.text}
+        <span class="muted small">{tv.priceText}</span>
+        <button class="btn-ghost" disabled={tv.cureDisabled} onClick={() => act(G.cleanse)}>
+          {tv.cureText}
         </button>
-        <span class="muted small">Ziółka siostry Melisy zbijają przesycenie do zera bez zużywania iskry.</span>
+        <span class="muted small">
+          {tv.cureNote || 'Kuracja siostry Melisy kosztuje zawsze tyle samo i nie zużywa iskry, więc opłaca się dopiero przy wyższym przesyceniu.'}
+        </span>
       </div>
+      <p class="card">{V.riskText(s)}</p>
       <div class="card stack">
         <div class="name-row">
           <div class="row-text">

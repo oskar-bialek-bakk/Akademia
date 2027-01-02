@@ -1,5 +1,5 @@
 import { ASSETS, DAYS, DUELS, GEAR, HOUSES, LADDER_MAX, SPELLS } from './data';
-import { fresh, renomaTotal, sealsFor } from './engine';
+import { fresh, renomaTotal, rivalRates, rivalTarget, sealsFor } from './engine';
 import type { DayEvent, GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Tab, Track } from './types';
 
 /**
@@ -12,7 +12,7 @@ import type { DayEvent, GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Ta
 export const SAVE_KEY = 'akademia.save';
 /** Tu odkładamy zapis, którego nie udało się odczytać, zanim nadpisze go nowa gra. */
 export const BACKUP_KEY = 'akademia.save.bak';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const CODE_PREFIX = 'AKD1.';
 
 interface SaveFile {
@@ -156,6 +156,12 @@ function migrate(file: SaveFile): unknown {
   if (file.v <= 2 && isObj(state)) {
     state = { ...state, seals: convertSeals(state.seals, state.sem), best: 0, prev: null, track: { p: [], r: [] } };
   }
+  if (file.v <= 3 && isObj(state)) {
+    // 3 -> 4: nauka rośnie wolniej niż moc przeciwnika, a karczma ma nowe ceny. Wyniki ze starych
+    // zasad nie są już miarą, więc rekord i punkt odniesienia rywali zaczynają się od nowa.
+    // Przebieg ukończonego semestru też znika, bo stałby się celem rywali w następnym.
+    state = { ...state, best: 0, prev: null, ...(state.over === true ? { track: { p: [], r: [] } } : {}) };
+  }
   return state;
 }
 
@@ -185,6 +191,11 @@ export function parse(text: string): GameState | null {
     const state = sanitize(migrate(file as unknown as SaveFile));
     // Stary zapis zatrzymany na ekranie końca semestru: pieczęcie za ten semestr liczymy już nowym wzorem.
     if (state && file.v <= 2 && state.over) state.earned = sealsFor(renomaTotal(state));
+    // Semestr w toku: rywale dostają tempo według nowych zasad, a nie pogoń za wynikiem ze starych.
+    if (state && file.v <= 3 && !state.over) {
+      const rates = rivalRates(rivalTarget(state.seals, null));
+      state.rivals = state.rivals.map((r, i) => ({ ...r, rate: rates[i] }));
+    }
     return state;
   } catch {
     return null;

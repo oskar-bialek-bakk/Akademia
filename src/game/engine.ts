@@ -3,7 +3,15 @@ import {
   DAYS,
   DUELS,
   DUEL_COST,
+  CURE_ELIXIRS,
+  DUEL_GAIN,
+  DUEL_RENOMA,
   ELIXIRS,
+  ELIXIR_BASE,
+  ELIXIR_PER_POWER,
+  ELIXIR_STEP,
+  GAIN_EXP,
+  SPELL_GAIN,
   EVENT_BONUS,
   GEAR,
   HARVEST_INTEREST,
@@ -20,11 +28,12 @@ import {
   RIVALS,
   RIVAL_BASE,
   RIVAL_MARGIN,
-  RIVAL_SEM_GROWTH,
+  RIVAL_SEAL_EXP,
   SAT_DECAY,
   SEAL_BONUS,
   SEAL_LEARN_BONUS,
   SEMESTER_DIFFICULTY,
+  DIFFICULTY_MAX,
   SESSION_BONUS,
   SESSION_DAYS,
   SPARKS_CAP,
@@ -55,17 +64,21 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 const RIVAL_CURVE = 114.5;
 
 /**
- * Renoma, do której dochodzi najlepszy rywal. Rywale gonią gracza: celują w jego
- * wynik z końca poprzedniego semestru z zapasem, ale nigdy poniżej stałej podstawy.
+ * Renoma, do której dochodzi najlepszy rywal. Rywale gonią gracza: celują w jego wynik
+ * z końca poprzedniego semestru z zapasem, ale nigdy poniżej podstawy, która rośnie
+ * z liczbą pieczęci gracza (rywale też mają za sobą tyle samo semestrów).
  */
-export function rivalTarget(sem: number, prev: Track | null): number {
-  const base = RIVAL_BASE * (1 + RIVAL_SEM_GROWTH * (sem - 1));
+export function rivalTarget(seals: number, prev: Track | null): number {
+  const base = RIVAL_BASE * Math.pow(1 + SEAL_LEARN_BONUS * seals, RIVAL_SEAL_EXP);
   const last = prev && prev.r.length ? prev.r[prev.r.length - 1] : 0;
-  return Math.max(base, last * RIVAL_MARGIN);
+  return Math.round(Math.max(base, last * RIVAL_MARGIN));
 }
 
+/** Dzienne tempa rywali dla danego celu; używane na starcie semestru i przy przeliczaniu starych zapisów. */
+export const rivalRates = (target: number) => RIVALS.map((r) => (target * r.share) / RIVAL_CURVE);
+
 export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): GameState {
-  const target = rivalTarget(sem, prev);
+  const rates = rivalRates(rivalTarget(seals, prev));
   return {
     house: null,
     lessons: 0,
@@ -97,7 +110,7 @@ export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): 
     risk: 12,
     over: false,
     last: null,
-    rivals: RIVALS.map((r) => ({ name: r.name, renoma: r.start, rate: (target * r.share) / RIVAL_CURVE })),
+    rivals: RIVALS.map((r, i) => ({ name: r.name, renoma: r.start, rate: rates[i] })),
     log: [
       {
         d: 1,
@@ -114,7 +127,7 @@ export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): 
 
 /** Trwały mnożnik dukatów z pieczęci dziekana: +3% za każdą. */
 export const mult = (s: GameState) => 1 + SEAL_BONUS * s.seals;
-/** Trwały mnożnik nauki z pieczęci dziekana: +2% za każdą. */
+/** Trwały mnożnik nauki z pieczęci dziekana: +3% za każdą. */
 export const sealLearn = (s: GameState) => 1 + SEAL_LEARN_BONUS * s.seals;
 
 /** Zasady obowiązujące studenta bez domu: te same liczby co dotąd, bez żadnych premii. */
@@ -138,7 +151,7 @@ export const learnMult = (s: GameState, key: StatKey) => sealLearn(s) * perks(s)
 export const duelCost = (s: GameState) => perks(s).duelCost;
 
 /** Mnożnik wymaganej mocy w tym semestrze: z każdym kolejnym zaklęcia i przeciwnicy są o 8% trudniejsi. */
-export const difficulty = (s: GameState) => 1 + SEMESTER_DIFFICULTY * (s.sem - 1);
+export const difficulty = (s: GameState) => Math.min(DIFFICULTY_MAX, 1 + SEMESTER_DIFFICULTY * (s.sem - 1));
 /* ---------- drabinki bez końca ---------- */
 
 function roman(n: number): string {
@@ -253,9 +266,10 @@ export const duelChance = (p: number, opp: number) =>
 export const duelReach = (opp: number) => Math.ceil(opp / 1.24);
 
 /** Przyrost każdej z trzech statystyk za wygrany pojedynek. */
-export const duelGain = (opp: number, m: number) => Math.max(1, Math.round(opp * 0.015 * m));
+export const duelGain = (opp: number, m: number) => Math.max(1, Math.round(DUEL_GAIN * Math.pow(opp, GAIN_EXP) * m));
 
-export const spellGain = (diff: number, m: number) => Math.max(1, Math.round(diff * 0.04 * m));
+/** Przyrost jednej losowej statystyki za udane zaklęcie. */
+export const spellGain = (diff: number, m: number) => Math.max(1, Math.round(SPELL_GAIN * Math.pow(diff, GAIN_EXP) * m));
 
 /**
  * Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy.
@@ -328,12 +342,13 @@ export const wealthRenoma = (s: GameState) => Math.floor(wealth(s) / ducatsPerRe
  */
 export const renomaTotal = (s: GameState) => s.renoma + wealthRenoma(s);
 
-/** Cena zbicia przesycenia do zera: zależy od tego, ile go jest, i rośnie z renomą. */
-export const cleanseCost = (s: GameState) => Math.max(1, Math.round(s.sat * (0.75 + s.renoma / 400)));
-export const elixirPrice = (s: GameState, i: number) =>
-  Math.round(ELIXIRS[i].price * (1 + s.sat / 50));
-export const elixirMana = (s: GameState, i: number) =>
-  Math.round(ELIXIRS[i].mana * (1 - s.sat / 150));
+/** Cena eliksiru przy zerowym przesyceniu; rośnie z mocą, żeby karczma liczyła się także późno w semestrze. */
+export const elixirBase = (s: GameState) => ELIXIR_BASE + ELIXIR_PER_POWER * power(s);
+/** Każdy wypity eliksir (5% przesycenia) podraża następny o 35%. Efekt jest zawsze ten sam: pełna mana. */
+export const elixirPrice = (s: GameState, i = 0) =>
+  Math.round(elixirBase(s) * Math.pow(ELIXIR_STEP, s.sat / ELIXIRS[i].sat));
+/** Kuracja do zera kosztuje zawsze tyle samo, bez względu na to, ile przesycenia zdejmuje. */
+export const cleanseCost = (s: GameState) => Math.round(elixirBase(s) * CURE_ELIXIRS);
 /**
  * Pieczęcie za semestr: 1,2 razy pierwiastek czwartego stopnia z renomy.
  * Renoma 1500 daje 7 pieczęci, 5000 daje 10, 100 000 daje 21, więc lepszy
@@ -444,7 +459,7 @@ export function fight(s: GameState, rng: Rng): GameState {
     });
   }
   const gain = teaches(p, def.power) ? duelGains(s, def.base, daily) : null;
-  const ren = Math.max(1, Math.round(def.base / 10));
+  const ren = Math.max(1, Math.round(def.base / DUEL_RENOMA));
   if (gain) {
     patch.w = s.w + gain.w;
     patch.wo = s.wo + gain.wo;
@@ -499,11 +514,11 @@ export function drink(s: GameState, i: number, rng: Rng): GameState {
   const patch: Partial<GameState> = {
     sparks: s.sparks - 1,
     coins: s.coins - elixirPrice(s, i),
-    mana: Math.min(100, s.mana + elixirMana(s, i)),
+    mana: 100,
     sat: Math.min(100, s.sat + e.sat),
   };
   let entry = `${e.name}: mana wraca, przesycenie rośnie.`;
-  let last: Notice = { ok: true, title: e.name, text: `Mana ${patch.mana}, przesycenie ${patch.sat}%.` };
+  let last: Notice = { ok: true, title: e.name, text: `Mana pełna, przesycenie ${patch.sat}%.` };
   if (s.renoma >= PROTECTED_BELOW && rng() * 100 < s.risk) {
     const foe = Math.round(p * (0.6 + rng() * 0.9));
     const nm = OLDER_STUDENTS[Math.floor(rng() * OLDER_STUDENTS.length)];
@@ -536,11 +551,11 @@ export function drink(s: GameState, i: number, rng: Rng): GameState {
 
 export const canCleanse = (s: GameState) => !s.over && s.sat > 0 && s.coins >= cleanseCost(s);
 
-/** Ziółka siostry Melisy: przesycenie do zera za dukaty, bez zużywania iskry. */
+/** Kuracja siostry Melisy: przesycenie do zera za dukaty, bez zużywania iskry. */
 export function cleanse(s: GameState): GameState {
   if (!canCleanse(s)) return s;
   const c = cleanseCost(s);
-  return put(s, { coins: s.coins - c, sat: 0 }, `Ziółka siostry Melisy: przesycenie do zera za ${c} dukatów.`, {
+  return put(s, { coins: s.coins - c, sat: 0 }, `Kuracja siostry Melisy: przesycenie do zera za ${c} dukatów.`, {
     ok: true,
     title: 'Czysto jak łza',
     text: 'Przesycenie wróciło do zera.',

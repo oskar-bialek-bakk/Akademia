@@ -49,7 +49,7 @@ Zapis jest lokalny. Wyczyszczenie danych przeglądarki kasuje grę, a jedyną ko
 
 Gdy przy starcie trafi się zapis, którego nie da się odczytać (uszkodzony wpis albo zapis z nowszej wersji gry otwarty w starszej), gra zaczyna od nowa, ale najpierw odkłada stary zapis pod kluczem `akademia.save.bak` i pokazuje ostrzeżenie. Kopię, którą bieżąca wersja potrafi odczytać, można przywrócić w panelu „Zapis gry".
 
-Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`, obecnie 2); stare zapisy przekształca funkcja `migrate` w tym samym pliku. Przejście z wersji 1 na 2 przenosi zapamiętany wybór zaklęcia i przeciwnika na nową numerację drabinek.
+Każdy wczytywany zapis przechodzi przez `sanitize` w `src/game/save.ts`: brakujące pola są uzupełniane, a wartości spoza zakresu przycinane. Plik zapisu ma numer wersji (`SAVE_VERSION`, obecnie 3); stare zapisy przekształca funkcja `migrate` w tym samym pliku. Przejście z wersji 1 na 2 przenosi zapamiętany wybór zaklęcia i przeciwnika na nową numerację drabinek. Przejście z 2 na 3 przelicza pieczęcie na nowy wzór i zeruje rekord oraz przebieg semestru, bo pochodzą ze starych zasad.
 
 ## Układ kodu
 
@@ -92,9 +92,21 @@ W Pracowni można za dukaty podnieść wybraną statystykę. Lekcja daje 5% jej 
 
 Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Drabinki nie mają końca: za ostatnią nazwaną pozycją są kolejne kręgi (II, III...) z nazwami z ostatnich pięciu pozycji, wyliczane w `spellAt` i `duelAt`. Lista pokazuje całą nazwaną część, a ponad nią wszystko w zasięgu i dwie następne pozycje. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
 
+### Pieczęcie i tempo gry
+
+Tempo wzrostu mocy w semestrze zależy od mnożnika nauki wykładniczo, dlatego pieczęcie są dobrane tak, żeby każdy kolejny semestr był szybszy o stały czynnik, a nie o rosnący.
+
+- Pieczęci przybywa około 10 na semestr: wzór z pierwiastkiem czwartego stopnia daje 7 przy renomie 1500, 10 przy 5000 i 21 przy 100 000.
+- Pieczęć daje +3% dukatów (`SEAL_BONUS`) i +2% nauki (`SEAL_LEARN_BONUS`).
+- W symulacji moc na koniec semestru rośnie o 20-50% z semestru na semestr. Testy w `tests/balance.test.ts` pilnują, żeby szósty semestr kończył się mocą kilka razy większą niż pierwszy, a nie kilkadziesiąt, i żeby każde kolejne 40 pieczęci dawało podobny czynnik.
+
+### Rywale
+
+Rywale gonią gracza. Najlepszy z nich celuje w renomę, którą gracz miał na koniec poprzedniego semestru, powiększoną o 10% (`RIVAL_MARGIN`), ale nie mniej niż stała podstawa (`RIVAL_BASE`, rosnąca o 25% na semestr). Pozostali dochodzą do 60% i 30% tego celu. Żeby być pierwszym, trzeba więc zagrać lepiej niż semestr wcześniej.
+
 ### Renoma za majątek
 
-Renoma, która liczy się w rankingu, do rekordu i do pieczęci, to suma dwóch części: renomy za czyny (zaklęcia, pojedynki, zaczepki) i renomy za majątek. Majątek to sakiewka, skrytka, nieodebrane zbiory i wartość odsprzedaży chowańców; każde 20 dukatów (`WEALTH_PER_RENOMA`) daje 1 punkt. Dzięki temu dukaty mają sens do ostatniego dnia semestru.
+Renoma, która liczy się w rankingu, do rekordu i do pieczęci, to suma dwóch części: renomy za czyny (zaklęcia, pojedynki, zaczepki) i renomy za majątek. Majątek to sakiewka, skrytka, nieodebrane zbiory i wartość odsprzedaży chowańców; 1 punkt kosztuje 20 dukatów (`WEALTH_PER_RENOMA`) razy premia do dukatów z pieczęci, żeby pieczęcie nie pompowały renomy przez majątek. Dzięki temu dukaty mają sens do ostatniego dnia semestru.
 
 - Chowańce liczą się same po wartości odsprzedaży (połowa ceny), więc przed końcem semestru nie trzeba ich wyprzedawać. Kupno obniża majątek tylko o połowę ceny, dlatego wskaźnik zwrotu podaje też wersję z odsprzedażą.
 - Sprzęt i korepetycje obniżają majątek o całą cenę: zamieniają renomę za dukaty na moc.
@@ -119,7 +131,7 @@ Najważniejsze wzory:
 - moc = (Wiedza + Wola + Hart / 2) / 3 + sprzęt
 - szansa zaklęcia rośnie liniowo od 0% przy 80% trudności do 100% przy 115%
 - w pojedynku moc gracza jest mnożona przez los z przedziału 0,75-1,25 i porównywana z mocą przeciwnika
-- pieczęcie za semestr = część całkowita z pierwiastka (renoma / 40), każda daje +3% dukatów i nauki
+- pieczęcie za semestr = część całkowita z 1,2 × pierwiastek czwartego stopnia z renomy; każda daje +3% dukatów i +2% nauki
 
 ## Co dalej
 

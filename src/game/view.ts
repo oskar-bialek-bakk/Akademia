@@ -40,13 +40,16 @@ import {
   houseOf,
   lessonCost,
   lessonGain,
+  mult,
   elixirMana,
   elixirPrice,
   canCleanse,
   canDeposit,
   cleanseCost,
   harvestTomorrow,
+  ducatsPerRenoma,
   renomaTotal,
+  sealLearn,
   vaultFee,
   vaultInterest,
   wealth,
@@ -454,14 +457,18 @@ export function renomaBreakdown(s: GameState) {
     wealth: wealth(s),
     text:
       `${s.renoma} za czyny + ${wealthRenoma(s)} za majątek ` +
-      `(${wealth(s)} duk.: sakiewka, skrytka, zbiory i wartość odsprzedaży chowańców; 1 punkt za 20 duk.)`,
+      `(${wealth(s)} duk.: sakiewka, skrytka, zbiory i wartość odsprzedaży chowańców; 1 punkt za ${ducatsPerRenoma(s)} duk.)`,
   };
 }
 
-/** Krótki zapis dużych liczb na wąski pasek statystyk: 9966, 10,2 tys., 1,5 mln. */
+/** Krótki zapis dużych liczb na wąski pasek statystyk: 9966, 10,2k, 1,5M. */
 export function compact(n: number): string {
   const one = (x: number) => x.toFixed(1).replace('.', ',').replace(',0', '');
   if (n < 10000) return String(n);
-  if (n < 999950) return `${n < 100000 ? one(n / 1000) : Math.round(n / 1000)} tys.`;
-  return `${one(n / 1e6)} mln`;
+  if (n < 999500) return `${n < 99950 ? one(n / 1000) : Math.round(n / 1000)}k`;
+  return `${one(n / 1e6)}M`;
 }
+
+/** Opis premii z pieczęci: dukaty i nauka rosną w różnym tempie. */
+export const sealsText = (s: GameState) =>
+  `Pieczęcie dziekana: ${s.seals} (+${Math.round((mult(s) - 1) * 100)}% dukatów, +${Math.round((sealLearn(s) - 1) * 100)}% nauki)`;

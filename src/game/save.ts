@@ -1,5 +1,5 @@
 import { ASSETS, DAYS, DUELS, GEAR, HOUSES, LADDER_MAX, SPELLS } from './data';
-import { fresh } from './engine';
+import { fresh, renomaTotal, sealsFor } from './engine';
 import type { DayEvent, GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Tab, Track } from './types';
 
 /**
@@ -12,7 +12,7 @@ import type { DayEvent, GameState, Grudge, HouseKey, LogEntry, Notice, Rival, Ta
 export const SAVE_KEY = 'akademia.save';
 /** Tu odkładamy zapis, którego nie udało się odczytać, zanim nadpisze go nowa gra. */
 export const BACKUP_KEY = 'akademia.save.bak';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const CODE_PREFIX = 'AKD1.';
 
 interface SaveFile {
@@ -153,7 +153,24 @@ function migrate(file: SaveFile): unknown {
   if (file.v === 1 && isObj(state)) {
     state = { ...state, sel: remap(state.sel, V1_SPELLS, SPELLS), selD: remap(state.selD, V1_DUELS, DUELS) };
   }
+  if (file.v <= 2 && isObj(state)) {
+    state = { ...state, seals: convertSeals(state.seals, state.sem), best: 0, prev: null, track: { p: [], r: [] } };
+  }
   return state;
+}
+
+/**
+ * 2 -> 3: pieczęcie przyznawane są według nowego wzoru (pierwiastek czwartego stopnia
+ * zamiast kwadratowego), więc stary dorobek trzeba przeliczyć. Znamy tylko sumę
+ * i liczbę ukończonych semestrów, zakładamy więc równe semestry: stary wzór dawał
+ * sqrt(R/40) na semestr, nowy 1,2 * R^0,25, czyli ok. 3,02 * sqrt(starej liczby).
+ * Rekord oraz przebieg bieżącego i poprzedniego semestru pochodzą ze starych zasad
+ * i są zerowane, żeby rywale nie gonili wyniku, którego nie da się już powtórzyć.
+ */
+function convertSeals(seals: unknown, sem: unknown): number {
+  const old = typeof seals === 'number' && Number.isFinite(seals) ? Math.max(0, seals) : 0;
+  const finished = typeof sem === 'number' && Number.isFinite(sem) ? Math.max(0, Math.round(sem) - 1) : 0;
+  return finished ? Math.min(Math.round(old), Math.round(3.02 * Math.sqrt(old * finished))) : 0;
 }
 
 export function serialize(state: GameState, now = new Date()): string {
@@ -165,7 +182,10 @@ export function parse(text: string): GameState | null {
   try {
     const file: unknown = JSON.parse(text);
     if (!isObj(file) || typeof file.v !== 'number' || file.v < 1 || file.v > SAVE_VERSION) return null;
-    return sanitize(migrate(file as unknown as SaveFile));
+    const state = sanitize(migrate(file as unknown as SaveFile));
+    // Stary zapis zatrzymany na ekranie końca semestru: pieczęcie za ten semestr liczymy już nowym wzorem.
+    if (state && file.v <= 2 && state.over) state.earned = sealsFor(renomaTotal(state));
+    return state;
   } catch {
     return null;
   }

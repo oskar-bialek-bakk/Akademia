@@ -18,8 +18,12 @@ import {
   OLDER_STUDENTS,
   PROTECTED_BELOW,
   RIVALS,
+  RIVAL_BASE,
+  RIVAL_MARGIN,
+  RIVAL_SEM_GROWTH,
   SAT_DECAY,
   SEAL_BONUS,
+  SEAL_LEARN_BONUS,
   SEMESTER_DIFFICULTY,
   SESSION_BONUS,
   SESSION_DAYS,
@@ -43,8 +47,25 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 
 /* ---------- stan początkowy ---------- */
 
+/**
+ * Dzienny przyrost rywala to `rate * (1 + dzień * 0,45)` razy los ze średnią 1.
+ * Suma tego czynnika po 20 dniach wynosi 114,5, więc rywal z `rate = cel / 114,5`
+ * kończy semestr w okolicach celu.
+ */
+const RIVAL_CURVE = 114.5;
+
+/**
+ * Renoma, do której dochodzi najlepszy rywal. Rywale gonią gracza: celują w jego
+ * wynik z końca poprzedniego semestru z zapasem, ale nigdy poniżej stałej podstawy.
+ */
+export function rivalTarget(sem: number, prev: Track | null): number {
+  const base = RIVAL_BASE * (1 + RIVAL_SEM_GROWTH * (sem - 1));
+  const last = prev && prev.r.length ? prev.r[prev.r.length - 1] : 0;
+  return Math.max(base, last * RIVAL_MARGIN);
+}
+
 export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): GameState {
-  const k = 1 + 0.6 * (sem - 1);
+  const target = rivalTarget(sem, prev);
   return {
     house: null,
     lessons: 0,
@@ -76,7 +97,7 @@ export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): 
     risk: 12,
     over: false,
     last: null,
-    rivals: RIVALS.map((r) => ({ name: r.name, renoma: r.start, rate: r.rate * k })),
+    rivals: RIVALS.map((r) => ({ name: r.name, renoma: r.start, rate: (target * r.share) / RIVAL_CURVE })),
     log: [
       {
         d: 1,
@@ -91,8 +112,10 @@ export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): 
 
 /* ---------- wzory ---------- */
 
-/** Trwały mnożnik dukatów i nauki z pieczęci dziekana. */
+/** Trwały mnożnik dukatów z pieczęci dziekana: +3% za każdą. */
 export const mult = (s: GameState) => 1 + SEAL_BONUS * s.seals;
+/** Trwały mnożnik nauki z pieczęci dziekana: +2% za każdą. */
+export const sealLearn = (s: GameState) => 1 + SEAL_LEARN_BONUS * s.seals;
 
 /** Zasady obowiązujące studenta bez domu: te same liczby co dotąd, bez żadnych premii. */
 const NO_HOUSE: Omit<HouseDef, 'key' | 'name' | 'motto' | 'statsText' | 'perkText'> = {
@@ -111,7 +134,7 @@ export const perks = (s: GameState) => houseOf(s) ?? NO_HOUSE;
 /** Mnożnik dukatów z zaklęć i chowańców: pieczęcie razy premia domu. */
 export const coinMult = (s: GameState) => mult(s) * perks(s).coins;
 /** Mnożnik przyrostu danej statystyki z zaklęć i pojedynków: pieczęcie razy premia domu. */
-export const learnMult = (s: GameState, key: StatKey) => mult(s) * perks(s).stats[key];
+export const learnMult = (s: GameState, key: StatKey) => sealLearn(s) * perks(s).stats[key];
 export const duelCost = (s: GameState) => perks(s).duelCost;
 
 /** Mnożnik wymaganej mocy w tym semestrze: z każdym kolejnym zaklęcia i przeciwnicy są o 8% trudniejsi. */
@@ -293,8 +316,12 @@ export function assetsValue(s: GameState): number {
  * Chowańce liczą się same, więc ostatniego dnia nie trzeba ich wyprzedawać.
  */
 export const wealth = (s: GameState) => s.coins + s.vault + s.pending + assetsValue(s);
-/** Renoma za majątek: 1 punkt za każde 20 dukatów. */
-export const wealthRenoma = (s: GameState) => Math.floor(wealth(s) / WEALTH_PER_RENOMA);
+/**
+ * Ile dukatów majątku daje 1 punkt renomy: 20, pomnożone przez premię do dukatów
+ * z pieczęci. Bez tej poprawki pieczęcie same pompowałyby renomę przez majątek.
+ */
+export const ducatsPerRenoma = (s: GameState) => Math.round(WEALTH_PER_RENOMA * mult(s));
+export const wealthRenoma = (s: GameState) => Math.floor(wealth(s) / ducatsPerRenoma(s));
 /**
  * Renoma, która liczy się w rankingu i do pieczęci: za czyny (`s.renoma`) plus za majątek.
  * Ceny zależne od renomy (łapówka, ziółka) i ochrona pierwszorocznych patrzą tylko na czyny.
@@ -307,7 +334,12 @@ export const elixirPrice = (s: GameState, i: number) =>
   Math.round(ELIXIRS[i].price * (1 + s.sat / 50));
 export const elixirMana = (s: GameState, i: number) =>
   Math.round(ELIXIRS[i].mana * (1 - s.sat / 150));
-export const sealsFor = (renoma: number) => Math.floor(Math.sqrt(renoma / 40));
+/**
+ * Pieczęcie za semestr: 1,2 razy pierwiastek czwartego stopnia z renomy.
+ * Renoma 1500 daje 7 pieczęci, 5000 daje 10, 100 000 daje 21, więc lepszy
+ * semestr zawsze daje więcej, ale liczba nie rośnie razem z rzędem wielkości renomy.
+ */
+export const sealsFor = (renoma: number) => Math.floor(1.2 * Math.pow(Math.max(0, renoma), 0.25));
 
 export function ranking(s: GameState): { name: string; renoma: number; me: boolean }[] {
   return s.rivals

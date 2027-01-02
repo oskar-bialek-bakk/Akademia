@@ -139,10 +139,10 @@ describe('zapis z wersji 1', () => {
   };
 
   it('przenosi wybrane zaklęcie i przeciwnika na nową numerację', () => {
-    const s = parse(v1({ sel: 13, selD: 11, day: 7, seals: 10, coins: 432 }))!;
+    const s = parse(v1({ sel: 13, selD: 11, day: 7, coins: 432 }))!;
     expect(SPELLS[s.sel].name).toBe('Kradzież księżycowego blasku');
     expect(DUELS[s.selD!].name).toBe('Widmo dawnego rektora');
-    expect(s).toMatchObject({ day: 7, seals: 10, coins: 432, house: null, lessons: 0 });
+    expect(s).toMatchObject({ day: 7, coins: 432, house: null, lessons: 0 });
   });
 
   it('zostawia pierwsze pozycje, brak wyboru i rewanż bez zmian', () => {
@@ -150,6 +150,49 @@ describe('zapis z wersji 1', () => {
     expect(parse(v1({ selD: null }))!.selD).toBeNull();
     const grudge = { name: 'Gerwazy Kieł', power: 5, stake: 30, won: false };
     expect(parse(v1({ selD: -1, grudge }))!.selD).toBe(-1);
+  });
+});
+
+describe('zapis z wersji 2', () => {
+  // W wersji 3 pieczęcie liczy się innym wzorem, więc stary dorobek jest przeliczany.
+  const v2 = (patch: Partial<ReturnType<typeof G.fresh>>) =>
+    JSON.stringify({ v: 2, savedAt: '2027-01-02T00:00:00.000Z', state: { ...G.fresh(), ...patch } });
+
+  it('przelicza pieczęcie na nowy wzór i zeruje rekord oraz punkt odniesienia rywali', () => {
+    const s = parse(v2({ sem: 4, seals: 63, best: 33183, prev: { p: [9372], r: [33183] }, day: 5, coins: 700 }))!;
+    expect(s.seals).toBe(42); // 3,02 * sqrt(63 * 3 ukończone semestry)
+    expect(s.best).toBe(0);
+    expect(s.prev).toBeNull();
+    expect(s).toMatchObject({ sem: 4, day: 5, coins: 700 });
+  });
+
+  it('zapis zatrzymany na ekranie końca semestru dostaje pieczęcie policzone nowym wzorem', () => {
+    // stan ze zgłoszenia: koniec semestru 4, renoma 116 054 według starych zasad zapisana w przebiegu
+    const track = { p: new Array(20).fill(14248), r: new Array(20).fill(116054) };
+    const s = parse(
+      v2({ sem: 4, seals: 63, earned: 53, over: true, day: 20, renoma: 59658, coins: 189212, vault: 938708, track }),
+    )!;
+    expect(s.seals).toBe(42);
+    expect(s.earned).toBe(G.sealsFor(G.renomaTotal(s)));
+    expect(s.earned).toBe(20);
+    const next = G.newSemester(s);
+    expect(next.seals).toBe(62);
+    expect(G.mult(next)).toBeCloseTo(2.86);
+    expect(G.sealLearn(next)).toBeCloseTo(2.24);
+    // rywale nie gonią wyniku ze starych zasad: w tym jednym semestrze celują w stałą podstawę
+    expect(G.rivalTarget(next.sem, next.prev)).toBe(6800);
+  });
+
+  it('pierwszy semestr nie ma czego przeliczać, a przeliczenie nigdy nie dodaje pieczęci', () => {
+    expect(parse(v2({ sem: 1, seals: 0 }))!.seals).toBe(0);
+    expect(parse(v2({ sem: 2, seals: 2 }))!.seals).toBe(2);
+    expect(parse(v2({ sem: 9, seals: 5 }))!.seals).toBe(5);
+  });
+
+  it('zapis w bieżącej wersji wczytuje się bez przeliczania', () => {
+    const state = { ...G.fresh(4, 5000, 63), day: 5 };
+    expect(parse(serialize(state))!.seals).toBe(63);
+    expect(parse(serialize(state))!.best).toBe(5000);
   });
 });
 

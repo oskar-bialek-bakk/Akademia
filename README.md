@@ -104,7 +104,7 @@ Renoma, która liczy się w rankingu, do rekordu i do pieczęci, to suma dwóch 
 
 - **Eliksir:** jest jeden, „Płynna błyskawica". Odnawia całą manę za 1 iskrę i dukaty, a każdy podnosi przesycenie o 15%. Przesycony mag płaci więcej za słabszy efekt.
 - **Ziółka:** zbijają przesycenie do zera za dukaty, bez zużywania iskry. Cena to przesycenie razy (0,75 + renoma / 400).
-- **Skrytka:** dukaty w skrytce są bezpieczne przed zaczepką, która zabiera 20% sakiewki, ale trzeba je wypłacić, żeby coś kupić. Wpłata kosztuje 5% prowizji (`VAULT_FEE`), najmniejsza to 20 dukatów, wypłata jest darmowa. Prowizja sprawia, że wpłata opłaca się dopiero przy wyższym ryzyku zaczepki. Na koniec semestru skrytka liczy się do renomy jak reszta majątku.
+- **Skrytka:** dukaty w skrytce są bezpieczne przed zaczepką, która zabiera 20% sakiewki, ale trzeba je wypłacić, żeby coś kupić. Wpłata kosztuje 5% prowizji (`VAULT_FEE`), najmniejsza to 20 dukatów, wypłata jest darmowa. Dukaty w skrytce rosną o 3% dziennie (`VAULT_INTEREST`), więc po dwóch dniach odsetki pokrywają prowizję. Prowizja sprawia, że wpłata opłaca się dopiero przy wyższym ryzyku zaczepki. Na koniec semestru skrytka liczy się do renomy jak reszta majątku.
 
 ### Trudność semestrów, sesja i wydarzenia
 

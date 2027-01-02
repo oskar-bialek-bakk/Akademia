@@ -6,6 +6,7 @@ import {
   EVENT_BONUS,
   GEAR,
   HARVEST_INTEREST,
+  VAULT_INTEREST,
   HOUSES,
   PROTECTED_BELOW,
   SPELLS,
@@ -45,6 +46,7 @@ import {
   harvestTomorrow,
   renomaTotal,
   vaultFee,
+  vaultInterest,
   wealth,
   wealthRenoma,
   nextSlot,
@@ -263,6 +265,10 @@ export function vault(s: GameState) {
   const half = Math.floor(s.coins / 2);
   return {
     amountText: `${s.vault} duk.`,
+    growthText:
+      s.vault > 0 && !s.over && payoutsLeft(s) > 0
+        ? `Rośnie o ${Math.round(VAULT_INTEREST * 100)}% dziennie. Jutro będzie tu ${s.vault + vaultInterest(s)} duk.`
+        : `Rośnie o ${Math.round(VAULT_INTEREST * 100)}% dziennie.`,
     all,
     half,
     allText: `Wpłać wszystko (${all})`,

@@ -26,6 +26,7 @@ import {
   STAT_NAMES,
   TUTOR_SALE,
   VAULT_FEE,
+  VAULT_INTEREST,
   VAULT_MIN,
   WEALTH_PER_RENOMA,
   type AssetDef,
@@ -200,6 +201,8 @@ export const assetPayback = (s: GameState, a: AssetDef) => assetPrice(s, a) / as
 export const payoutsLeft = (s: GameState) => (s.over ? 0 : DAYS - s.day);
 /** O ile urosną przez noc zbiory, których gracz nie odebrał. */
 export const harvestInterest = (s: GameState) => Math.round(s.pending * HARVEST_INTEREST);
+/** O ile urosną przez noc dukaty w skrytce. */
+export const vaultInterest = (s: GameState) => Math.round(s.vault * VAULT_INTEREST);
 /** Ile zbiorów będzie czekać jutro, jeśli dziś nic nie zostanie odebrane. */
 export const harvestTomorrow = (s: GameState) => s.pending + harvestInterest(s) + dailyIncome(s);
 export const dailyIncome = (s: GameState) =>
@@ -552,6 +555,7 @@ export function endDay(s: GameState, rng: Rng): GameState {
   }
   const income = dailyIncome(s);
   const interest = harvestInterest(s);
+  const vaultGain = vaultInterest(s);
   const pk = perks(s);
   return put(
     s,
@@ -561,6 +565,7 @@ export function endDay(s: GameState, rng: Rng): GameState {
       mana: Math.min(100, s.mana + pk.manaPerDay),
       sat: Math.max(0, s.sat - pk.satDecay),
       pending: s.pending + interest + income,
+      vault: s.vault + vaultGain,
       detention: false,
       risk: 5 + Math.floor(rng() * 26),
       rivals,
@@ -575,6 +580,7 @@ export function endDay(s: GameState, rng: Rng): GameState {
         `+${pk.sparksPerDay} iskry, mana odpoczęła` +
         (income ? `, chowańce zarobiły ${income} dukatów` : '') +
         (interest ? `, nieodebrane zbiory urosły o ${interest}` : '') +
+        (vaultGain ? `, skrytka urosła o ${vaultGain}` : '') +
         '.',
     },
   );

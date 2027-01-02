@@ -177,6 +177,8 @@ export const ELIXIRS: ElixirDef[] = [{ name: 'Płynna błyskawica', mana: 100, s
 
 /** Skrytka: prowizja od wpłaty i najmniejsza kwota, jaką da się wpłacić. */
 export const VAULT_FEE = 0.05;
+/** Dukaty w skrytce rosną co dzień o tyle (procent składany). */
+export const VAULT_INTEREST = 0.03;
 export const VAULT_MIN = 20;
 
 export const OLDER_STUDENTS = ['Gerwazy Kieł', 'Amelia Cierń', 'Protazy Żuk', 'Kordula Mgła'];

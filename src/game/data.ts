@@ -16,6 +16,8 @@ export const SESSION_BONUS = 1.5;
 export const EVENT_BONUS = 2;
 /** Mnożnik ceny korepetycji w dniu otwartym. */
 export const TUTOR_SALE = 0.7;
+/** Tyle dukatów majątku daje 1 punkt renomy. */
+export const WEALTH_PER_RENOMA = 20;
 /** Nieodebrane zbiory z chowańców rosną co dzień o tyle (procent składany). */
 export const HARVEST_INTEREST = 0.05;
 /** Poniżej tej renomy opiekun roku chroni przed zaczepkami w karczmie. */

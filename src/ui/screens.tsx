@@ -183,8 +183,8 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
           </button>
         </div>
         <span class="muted small">
-          Dukaty w skrytce są bezpieczne przed zaczepką, ale nic za nie nie kupisz, dopóki ich nie wypłacisz. Wpłata
-          kosztuje 5% prowizji, wypłata jest darmowa. {vault.feeText}
+          Dukaty w skrytce są bezpieczne przed zaczepką i liczą się do renomy, ale nic za nie nie kupisz, dopóki ich
+          nie wypłacisz. Wpłata kosztuje 5% prowizji, wypłata jest darmowa. {vault.feeText}
         </span>
         <div class="btn-pair is-even">
           <button class="btn-ghost" disabled={vault.halfDisabled} onClick={() => act((x) => G.deposit(x, vault.half))}>
@@ -254,7 +254,10 @@ export function Workshop({ s, act }: { s: GameState; act: Act }) {
         ))}
       </div>
       <h3 class="h3">Chowańce i uprawy</h3>
-      <p class="muted small">Zarabiają co dzień. Każda kolejna sztuka drożeje, a sprzedaż zwraca połowę ceny.</p>
+      <p class="muted small">
+        Zarabiają co dzień. Każda kolejna sztuka drożeje, a sprzedaż zwraca połowę ceny. Ta połowa liczy się do renomy
+        jako majątek także bez sprzedawania.
+      </p>
       <SlotsCard s={s} />
       <div class="grid">
         {V.assetRows(s).map((a, i) => (
@@ -311,6 +314,7 @@ export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; re
   const house = G.houseOf(s);
   const cmp = V.comparison(s);
   const harder = V.difficultyText(s);
+  const rb = V.renomaBreakdown(s);
   return (
     <section class="screen">
       <div class="screen-head">
@@ -332,6 +336,13 @@ export function Chronicle(p: { s: GameState; replace: (s: GameState) => void; re
       <p class="card is-gold">
         Pieczęcie dziekana: {s.seals} (+{pct}% dukatów i nauki)
       </p>
+      <div class="card stack">
+        <div class="name-row">
+          <span class="strong">Renoma: {rb.total}</span>
+          <span class="pill">majątek +{rb.fromWealth}</span>
+        </div>
+        <span class="muted small">{rb.text}</span>
+      </div>
       {harder && <p class="card">{harder}</p>}
       {cmp && (
         <div class="card stack">

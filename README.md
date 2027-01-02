@@ -92,18 +92,26 @@ W Pracowni można za dukaty podnieść wybraną statystykę. Lekcja daje 5% jej 
 
 Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
 
+### Renoma za majątek
+
+Renoma, która liczy się w rankingu, do rekordu i do pieczęci, to suma dwóch części: renomy za czyny (zaklęcia, pojedynki, zaczepki) i renomy za majątek. Majątek to sakiewka, skrytka, nieodebrane zbiory i wartość odsprzedaży chowańców; każde 20 dukatów (`WEALTH_PER_RENOMA`) daje 1 punkt. Dzięki temu dukaty mają sens do ostatniego dnia semestru.
+
+- Chowańce liczą się same po wartości odsprzedaży (połowa ceny), więc przed końcem semestru nie trzeba ich wyprzedawać. Kupno obniża majątek tylko o połowę ceny, dlatego wskaźnik zwrotu podaje też wersję z odsprzedażą.
+- Sprzęt i korepetycje obniżają majątek o całą cenę: zamieniają renomę za dukaty na moc.
+- Ceny zależne od renomy (łapówka dla woźnego, ziółka) i ochrona pierwszorocznych patrzą tylko na renomę za czyny.
+
 ### Karczma i skrytka
 
 - **Eliksir:** jest jeden, „Płynna błyskawica". Odnawia całą manę za 1 iskrę i dukaty, a każdy podnosi przesycenie o 15%. Przesycony mag płaci więcej za słabszy efekt.
 - **Ziółka:** zbijają przesycenie do zera za dukaty, bez zużywania iskry. Cena to przesycenie razy (0,75 + renoma / 400).
-- **Skrytka:** dukaty w skrytce są bezpieczne przed zaczepką, która zabiera 20% sakiewki, ale trzeba je wypłacić, żeby coś kupić. Wpłata kosztuje 5% prowizji (`VAULT_FEE`), najmniejsza to 20 dukatów, wypłata jest darmowa. Prowizja sprawia, że wpłata opłaca się dopiero przy wyższym ryzyku zaczepki. Skrytka przepada z końcem semestru.
+- **Skrytka:** dukaty w skrytce są bezpieczne przed zaczepką, która zabiera 20% sakiewki, ale trzeba je wypłacić, żeby coś kupić. Wpłata kosztuje 5% prowizji (`VAULT_FEE`), najmniejsza to 20 dukatów, wypłata jest darmowa. Prowizja sprawia, że wpłata opłaca się dopiero przy wyższym ryzyku zaczepki. Na koniec semestru skrytka liczy się do renomy jak reszta majątku.
 
 ### Trudność semestrów, sesja i wydarzenia
 
 - **Rosnąca trudność:** w każdym kolejnym semestrze zaklęcia i przeciwnicy wymagają o 8% więcej mocy niż w pierwszym (`SEMESTER_DIFFICULTY`). Nagrody liczą się nadal od trudności bazowej, więc ta zmiana częściowo równoważy premię z pieczęci.
 - **Sesja egzaminacyjna:** w ostatnich trzech dniach semestru zaklęcia dają +50% dukatów i renomy.
 - **Wydarzenie dnia:** od drugiego dnia semestru losuje się jedno z czterech. Zaklęcie dnia daje podwójne dukaty i naukę, przeciwnik dnia podwójne statystyki (oba wybierane spośród tych, które są w zasięgu i jeszcze uczą). Pozostałe to wolne woźnego (wpadka bez szlabanu) i dzień otwarty (korepetycje o 30% taniej). Losowanie jest w `rollEvent` w `src/game/engine.ts`.
-- **Zbiory z procentem składanym:** dochód z chowańców czeka na odbiór w Pracowni. Nieodebrany rośnie co dzień o 5% (`HARVEST_INTEREST`) i nie grozi mu zaczepka w karczmie, ale przepada z końcem semestru.
+- **Zbiory z procentem składanym:** dochód z chowańców czeka na odbiór w Pracowni. Nieodebrany rośnie co dzień o 5% (`HARVEST_INTEREST`) i nie grozi mu zaczepka w karczmie. Na koniec semestru liczy się do renomy także bez odbioru.
 - **Porównanie z poprzednim semestrem:** koniec każdego dnia zapisuje moc i renomę. W kolejnym semestrze Kronika i ekran końca semestru pokazują, jak stoisz względem tego samego dnia poprzednio.
 
 Najważniejsze wzory:

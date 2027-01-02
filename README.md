@@ -1,6 +1,6 @@
 # Akademia pod Krzywą Wieżą
 
-Jednoosobowa gra przeglądarkowa o karierze w szkole magii. Na początku semestru wybierasz dom, potem rzucasz zaklęcia z drabinki o rosnącej trudności, toczysz pojedynki, odnawiasz manę eliksirami w karczmie, kupujesz sprzęt, korepetycje i chowańce. Co 20 dni semestr się kończy i zaczynasz od nowa z pieczęciami dziekana, które na stałe przyspieszają grę.
+Jednoosobowa gra przeglądarkowa o karierze w szkole magii. Na początku semestru wybierasz dom, potem rzucasz zaklęcia z drabinki o rosnącej trudności, toczysz pojedynki, odnawiasz manę eliksirem w karczmie, kupujesz sprzęt, korepetycje i chowańce. Co 20 dni semestr się kończy i zaczynasz od nowa z pieczęciami dziekana, które na stałe przyspieszają grę.
 
 Gra jest zrobiona najpierw pod telefon, a na szerokim ekranie dziedziniec staje obok wybranego miejsca.
 
@@ -91,6 +91,12 @@ W Pracowni można za dukaty podnieść wybraną statystykę. Lekcja daje 5% jej 
 ### Drabinki
 
 Od trudności 52 w górę kolejne zaklęcia i przeciwnicy są mocniejsi o około 40%. Zaklęcie lub przeciwnik poniżej 40% mocy gracza niczego już nie uczy. Razem daje to zawsze co najmniej dwa pewne zaklęcia i dwóch pewnych przeciwników, którzy podnoszą statystyki (test „gęstość drabinek").
+
+### Karczma i skrytka
+
+- **Eliksir:** jest jeden, „Płynna błyskawica". Odnawia całą manę za 1 iskrę i dukaty, a każdy podnosi przesycenie o 15%. Przesycony mag płaci więcej za słabszy efekt.
+- **Ziółka:** zbijają przesycenie do zera za dukaty, bez zużywania iskry. Cena to przesycenie razy (0,75 + renoma / 400).
+- **Skrytka:** dukaty w skrytce są bezpieczne przed zaczepką, która zabiera 20% sakiewki, ale trzeba je wypłacić, żeby coś kupić. Wpłata kosztuje 5% prowizji (`VAULT_FEE`), najmniejsza to 20 dukatów, wypłata jest darmowa. Prowizja sprawia, że wpłata opłaca się dopiero przy wyższym ryzyku zaczepki. Skrytka przepada z końcem semestru.
 
 ### Trudność semestrów, sesja i wydarzenia
 

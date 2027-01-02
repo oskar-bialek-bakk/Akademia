@@ -39,9 +39,11 @@ import {
   lessonGain,
   elixirMana,
   elixirPrice,
-  fullCost,
+  canCleanse,
+  canDeposit,
+  cleanseCost,
   harvestTomorrow,
-  herbsCost,
+  vaultFee,
   nextSlot,
   owned,
   payoutsLeft,
@@ -247,16 +249,28 @@ export const elixirRows = (s: GameState) =>
     disabled: !canDrink(s, i),
   }));
 
-export const cureRow = (s: GameState) => {
-  const hc = herbsCost(s);
-  const fc = fullCost(s);
+export const cureRow = (s: GameState) => ({
+  text: s.sat > 0 ? `Zbij do zera: ${cleanseCost(s)} duk.` : 'Przesycenie na zerze',
+  disabled: !canCleanse(s),
+});
+
+/** Skrytka: stan i trzy gotowe ruchy, żeby nie trzeba było wpisywać kwot na telefonie. */
+export function vault(s: GameState) {
+  const all = s.coins;
+  const half = Math.floor(s.coins / 2);
   return {
-    herbsText: `Ziółka: ${hc} duk.`,
-    herbsDisabled: s.over || s.sat === 0 || s.coins < hc,
-    fullText: `Do zera: ${fc} duk. + 1 iskra`,
-    fullDisabled: s.over || s.sat === 0 || s.coins < fc || s.sparks < 1,
+    amountText: `${s.vault} duk.`,
+    all,
+    half,
+    allText: `Wpłać wszystko (${all})`,
+    halfText: `Wpłać połowę (${half})`,
+    allDisabled: !canDeposit(s, all),
+    halfDisabled: !canDeposit(s, half),
+    feeText: canDeposit(s, all) ? `Prowizja od całości: ${vaultFee(all)} duk.` : 'Najmniejsza wpłata to 20 dukatów.',
+    withdrawText: s.vault > 0 ? `Wypłać ${s.vault}` : 'Wypłać',
+    withdrawDisabled: s.over || s.vault <= 0,
   };
-};
+}
 
 export const gearRows = (s: GameState) =>
   GEAR.map((g, gi) => {

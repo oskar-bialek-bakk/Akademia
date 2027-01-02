@@ -50,10 +50,8 @@ export function botStep(s: GameState, rng: Rng, style: Style, house: HouseKey = 
   let spell = -1;
   SPELLS.forEach((_, i) => G.spellChance(p, G.spellDiff(s, i)) >= 60 && (spell = i));
   if (spell >= 0 && s.mana >= SPELLS[spell].cost) return G.cast(s.sel === spell ? s : G.selectSpell(s, spell), rng);
-  if (s.sat < 60) {
-    for (let i = 2; i >= 0; i--) if (G.canDrink(s, i)) return G.drink(s, i, rng);
-  }
-  if (s.sat >= 40 && s.coins >= G.herbsCost(s)) return G.herbs(s);
+  if (s.sat < 60 && G.canDrink(s, 0)) return G.drink(s, 0, rng);
+  if (s.sat >= 40 && G.canCleanse(s)) return G.cleanse(s);
   return G.endDay(s, rng);
 }
 

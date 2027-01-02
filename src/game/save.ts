@@ -67,6 +67,7 @@ export function sanitize(raw: unknown): GameState | null {
 
   s.house = HOUSES.some((h) => h.key === raw.house) ? (raw.house as HouseKey) : null;
   s.lessons = int(raw.lessons, 0, 0, 100000);
+  s.vault = int(raw.vault, 0, 0, BIG);
   s.event = dayEvent(raw.event);
   s.track = track(raw.track) ?? { p: [], r: [] };
   s.prev = track(raw.prev);

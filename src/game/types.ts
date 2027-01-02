@@ -53,6 +53,8 @@ export interface GameState {
   track: Track;
   /** Przebieg poprzedniego semestru, do porównań w Kronice. */
   prev: Track | null;
+  /** Dukaty w skrytce: bezpieczne przed zaczepką, ale trzeba je wypłacić, żeby coś kupić. */
+  vault: number;
   /** Numer semestru, liczony od 1. */
   sem: number;
   /** Najlepsza renoma z zakończonych semestrów. */

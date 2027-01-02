@@ -133,35 +133,15 @@ export function Duels({ s, act }: { s: GameState; act: Act }) {
 
 export function Tavern({ s, act }: { s: GameState; act: Act }) {
   const cure = V.cureRow(s);
+  const vault = V.vault(s);
   return (
     <section class="screen">
       <div class="screen-head">
         <h2 class="h2">Karczma Pod Kociołkiem</h2>
         <p class="muted">
-          Eliksir przywraca manę od ręki. Każdy kosztuje 1 iskrę i podnosi przesycenie, a przesycony mag płaci więcej za
+          Eliksir przywraca całą manę od ręki. Kosztuje 1 iskrę i podnosi przesycenie, a przesycony mag płaci więcej za
           słabszy efekt.
         </p>
-      </div>
-      <p class="card">{V.riskText(s)}</p>
-      <div class="card stack">
-        <div class="meter">
-          <div class="meter-row">
-            <span>Przesycenie, samo spada o {G.perks(s).satDecay} dziennie</span>
-            <span class="rose strong">{s.sat}%</span>
-          </div>
-          <div class="bar bar-thin">
-            <div class="bar-fill bar-rose" style={{ width: `${s.sat}%` }} />
-          </div>
-        </div>
-        <div class="btn-pair">
-          <button class="btn-gold" disabled={cure.herbsDisabled} onClick={() => act(G.herbs)}>
-            {cure.herbsText}
-          </button>
-          <button class="btn-ghost" disabled={cure.fullDisabled} onClick={() => act(G.fullClean)}>
-            {cure.fullText}
-          </button>
-        </div>
-        <span class="muted small">Ziółka siostry Melisy zbijają przesycenie o 20 punktów bez zużywania iskry.</span>
       </div>
       <div class="grid">
         {V.elixirRows(s).map((e, i) => (
@@ -175,6 +155,45 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
             </button>
           </div>
         ))}
+      </div>
+      <p class="card">{V.riskText(s)}</p>
+      <div class="card stack">
+        <div class="meter">
+          <div class="meter-row">
+            <span>Przesycenie, samo spada o {G.perks(s).satDecay} dziennie</span>
+            <span class="rose strong">{s.sat}%</span>
+          </div>
+          <div class="bar bar-thin">
+            <div class="bar-fill bar-rose" style={{ width: `${s.sat}%` }} />
+          </div>
+        </div>
+        <button class="btn-gold" disabled={cure.disabled} onClick={() => act(G.cleanse)}>
+          {cure.text}
+        </button>
+        <span class="muted small">Ziółka siostry Melisy zbijają przesycenie do zera bez zużywania iskry.</span>
+      </div>
+      <div class="card stack">
+        <div class="name-row">
+          <div class="row-text">
+            <span class="overline">Skrytka</span>
+            <span class="card-name gold">{vault.amountText}</span>
+          </div>
+          <button class="btn-ghost btn-price" disabled={vault.withdrawDisabled} onClick={() => act(G.withdraw)}>
+            {vault.withdrawText}
+          </button>
+        </div>
+        <span class="muted small">
+          Dukaty w skrytce są bezpieczne przed zaczepką, ale nic za nie nie kupisz, dopóki ich nie wypłacisz. Wpłata
+          kosztuje 5% prowizji, wypłata jest darmowa. {vault.feeText}
+        </span>
+        <div class="btn-pair is-even">
+          <button class="btn-ghost" disabled={vault.halfDisabled} onClick={() => act((x) => G.deposit(x, vault.half))}>
+            {vault.halfText}
+          </button>
+          <button class="btn-gold" disabled={vault.allDisabled} onClick={() => act((x) => G.deposit(x, vault.all))}>
+            {vault.allText}
+          </button>
+        </div>
       </div>
     </section>
   );

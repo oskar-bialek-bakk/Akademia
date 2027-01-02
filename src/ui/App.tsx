@@ -193,7 +193,7 @@ function Notices({
             majątek.
           </p>
           <p class="soft">
-            Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +3% dukatów i +2% nauki.
+            Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +3% dukatów i nauki.
             Statystyki, sprzęt i dukaty przepadają.
           </p>
           {cmp && <p class="soft">{cmp.text}</p>}

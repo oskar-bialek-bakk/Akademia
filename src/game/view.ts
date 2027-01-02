@@ -2,6 +2,7 @@ import {
   ASSETS,
   DAYS,
   ELIXIRS,
+  ELIXIR_STEP,
   EVENT_BONUS,
   GEAR,
   HARVEST_INTEREST,
@@ -41,9 +42,9 @@ import {
   lessonCost,
   lessonGain,
   mult,
-  elixirMana,
   elixirPrice,
   canCleanse,
+  perks,
   canDeposit,
   cleanseCost,
   harvestTomorrow,
@@ -254,20 +255,43 @@ export const riskText = (s: GameState) =>
     ? `Pierwszoroczni są pod ochroną opiekuna. Zaczepki zaczną się od ${PROTECTED_BELOW} renomy.`
     : `Dziś przy kominku siedzi starszy rocznik. Ryzyko zaczepki przy każdym zamówieniu: ${s.risk}%.`;
 
-export const elixirRows = (s: GameState) =>
-  ELIXIRS.map((e, i) => ({
+/** Dlaczego nie da się teraz wypić eliksiru; pusty tekst, gdy się da. */
+function drinkBlock(s: GameState): string {
+  if (s.over) return 'Semestr zakończony';
+  if (s.detention) return 'Najpierw szlaban';
+  if (s.mana >= 100) return 'Mana jest pełna';
+  if (s.sat >= 100) return 'Przesycenie na granicy, potrzebna kuracja';
+  if (s.sparks < 1) return 'Brak iskier';
+  if (s.coins < elixirPrice(s)) return `Brakuje ${elixirPrice(s) - s.coins} duk.`;
+  return '';
+}
+
+/** Karczma na jednej karcie: eliksir, przesycenie i kuracja obok siebie, żeby kuracji nie dało się przeoczyć. */
+export function tavern(s: GameState) {
+  const e = ELIXIRS[0];
+  const price = elixirPrice(s);
+  const clean = elixirPrice({ ...s, sat: 0 });
+  const cure = cleanseCost(s);
+  const block = drinkBlock(s);
+  return {
     name: e.name,
-    effect: `+${elixirMana(s, i)} many, +${e.sat}% przesycenia`,
-    price: `${elixirPrice(s, i)} duk.`,
-    disabled: !canDrink(s, i),
-  }));
+    effect: `Mana do pełna za 1 iskrę, +${e.sat}% przesycenia`,
+    price: `${price} duk.`,
+    drinkDisabled: !canDrink(s, 0),
+    note: block,
+    sat: s.sat,
+    satText: `Przesycenie, samo spada o ${perks(s).satDecay} dziennie`,
+    // ile przesycenie dokłada do ceny: bez tego gracz nie widzi, co daje kuracja
+    priceText:
+      s.sat > 0
+        ? `Eliksir kosztuje teraz ${price} duk., po kuracji ${clean} duk.`
+        : `Każdy eliksir podraża następny o ${Math.round((ELIXIR_STEP - 1) * 100)}%.`,
+    cureText: s.sat > 0 ? `Kuracja do zera: ${cure} duk.` : 'Przesycenie na zerze',
+    cureDisabled: !canCleanse(s),
+    cureNote: s.sat > 0 && !s.over && s.coins < cure ? `Na kurację brakuje ${cure - s.coins} duk.` : '',
+  };
+}
 
-export const cureRow = (s: GameState) => ({
-  text: s.sat > 0 ? `Zbij do zera: ${cleanseCost(s)} duk.` : 'Przesycenie na zerze',
-  disabled: !canCleanse(s),
-});
-
-/** Skrytka: stan i trzy gotowe ruchy, żeby nie trzeba było wpisywać kwot na telefonie. */
 export function vault(s: GameState) {
   const all = s.coins;
   const half = Math.floor(s.coins / 2);
@@ -470,5 +494,9 @@ export function compact(n: number): string {
 }
 
 /** Opis premii z pieczęci: dukaty i nauka rosną w różnym tempie. */
-export const sealsText = (s: GameState) =>
-  `Pieczęcie dziekana: ${s.seals} (+${Math.round((mult(s) - 1) * 100)}% dukatów, +${Math.round((sealLearn(s) - 1) * 100)}% nauki)`;
+export function sealsText(s: GameState): string {
+  const coins = Math.round((mult(s) - 1) * 100);
+  const learn = Math.round((sealLearn(s) - 1) * 100);
+  const bonus = coins === learn ? `+${coins}% dukatów i nauki` : `+${coins}% dukatów, +${learn}% nauki`;
+  return `Pieczęcie dziekana: ${s.seals} (${bonus})`;
+}

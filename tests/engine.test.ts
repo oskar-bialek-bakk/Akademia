@@ -12,8 +12,7 @@ import {
   difficultyText,
   duelRows,
   goal,
-  cureRow,
-  elixirRows,
+  tavern,
   harvest,
   lessonRows,
   slots,
@@ -270,14 +269,14 @@ describe('pieczęcie', () => {
     expect([0, 100, 1500, 5000, 33000, 116000, 1e6].map(G.sealsFor)).toEqual([0, 3, 7, 10, 16, 22, 37]);
   });
 
-  it('pieczęć daje +3% dukatów i +2% nauki', () => {
+  it('pieczęć daje +3% dukatów i +3% nauki', () => {
     const s: GameState = { ...G.fresh(), seals: 50, house: 'puchacz' };
     expect(G.mult(s)).toBeCloseTo(2.5);
     expect(G.coinMult(s)).toBeCloseTo(2.5);
-    expect(G.sealLearn(s)).toBeCloseTo(2);
-    expect(G.learnMult(s, 'w')).toBeCloseTo(3); // z premią domu do Wiedzy
-    expect(G.learnMult(s, 'wo')).toBeCloseTo(2);
-    expect(sealsText(s)).toBe('Pieczęcie dziekana: 50 (+150% dukatów, +100% nauki)');
+    expect(G.sealLearn(s)).toBeCloseTo(2.5);
+    expect(G.learnMult(s, 'w')).toBeCloseTo(3.75); // z premią domu do Wiedzy
+    expect(G.learnMult(s, 'wo')).toBeCloseTo(2.5);
+    expect(sealsText(s)).toBe('Pieczęcie dziekana: 50 (+150% dukatów i nauki)');
   });
 
   it('więcej pieczęci nie zawyża renomy za ten sam majątek w przeliczeniu na zarobki', () => {
@@ -289,17 +288,36 @@ describe('pieczęcie', () => {
   });
 });
 
+describe('nauka rośnie wolniej niż moc przeciwnika', () => {
+  it('dziesięć razy mocniejszy przeciwnik uczy niecałe pięć razy więcej', () => {
+    expect([10, 100, 1000, 10000, 100000].map((opp) => G.duelGain(opp, 1))).toEqual([1, 3, 14, 65, 302]);
+    expect([10, 100, 1000, 10000, 100000].map((diff) => G.spellGain(diff, 1))).toEqual([2, 8, 37, 172, 797]);
+    expect(G.duelGain(10000, 1) / G.duelGain(1000, 1)).toBeCloseTo(4.64, 1);
+    // premia do nauki mnoży przyrost wprost
+    expect(G.duelGain(1000, 3)).toBe(42);
+  });
+
+  it('pojedynek daje mało renomy, zaklęcie dużo: statystyki buduje się walką, a wynik zaklęciami', () => {
+    const s: GameState = { ...G.fresh(), w: 3000, wo: 3000, h: 3000, mana: 100 };
+    const afterDuel = G.fight(G.selectDuel(s, 15), always(0.99)); // moc 1120
+    expect(afterDuel.renoma).toBe(45); // 1120 / 25
+    const afterSpell = G.cast(G.selectSpell(s, 15), always(0)); // trudność 1250
+    expect(afterSpell.renoma).toBe(313); // 1250 / 4
+  });
+});
+
 describe('rywale gonią gracza', () => {
-  it('w pierwszym semestrze celują w stałą podstawę', () => {
-    expect(G.rivalTarget(1, null)).toBe(3400);
-    expect(G.rivalTarget(3, null)).toBe(5100);
-    expect(G.rivalTarget(3, { p: [], r: [] })).toBe(5100); // pusty przebieg to brak punktu odniesienia
+  it('bez wyniku z poprzedniego semestru celują w podstawę, która rośnie z pieczęciami gracza', () => {
+    expect(G.rivalTarget(0, null)).toBe(10000);
+    expect(G.rivalTarget(0, { p: [], r: [] })).toBe(10000); // pusty przebieg to brak punktu odniesienia
+    expect(G.rivalTarget(20, null)).toBe(19309); // 10000 * 1,6^1,4
+    expect(G.rivalTarget(85, null)).toBe(58928);
   });
 
   it('w kolejnych celują w wynik gracza z poprzedniego semestru z zapasem 10%', () => {
-    const prev = { p: [10, 500], r: [100, 20000] };
-    expect(G.rivalTarget(2, prev)).toBe(22000);
-    expect(G.rivalTarget(2, { p: [5], r: [50] })).toBe(4250); // słaby semestr: zostaje podstawa
+    expect(G.rivalTarget(0, { p: [10, 500], r: [100, 20000] })).toBe(22000);
+    expect(G.rivalTarget(0, { p: [5], r: [50] })).toBe(10000); // słaby semestr: zostaje podstawa
+    expect(G.rivalTarget(85, { p: [5], r: [100000] })).toBe(110000);
   });
 
   it('najlepszy rywal kończy semestr w okolicach celu, pozostali proporcjonalnie niżej', () => {
@@ -380,35 +398,70 @@ describe('majątek liczy się do renomy', () => {
 });
 
 describe('karczma', () => {
-  it('podaje jeden eliksir, który odnawia całą manę', () => {
+  it('podaje jeden eliksir, który zawsze odnawia całą manę i podnosi przesycenie o 5%', () => {
     expect(ELIXIRS).toHaveLength(1);
     const s = { ...G.fresh(), mana: 5, coins: 100 };
+    expect(G.elixirPrice(s)).toBe(5); // 5 + 0,075 * moc 6
     const after = G.drink(s, 0, always(0.99));
-    expect(after).toMatchObject({ mana: 100, sparks: s.sparks - 1, coins: 75, sat: 15 });
-    expect(elixirRows(s)).toEqual([{ name: 'Płynna błyskawica', effect: '+100 many, +15% przesycenia', price: '25 duk.', disabled: false }]);
+    expect(after).toMatchObject({ mana: 100, sparks: s.sparks - 1, coins: 95, sat: 5 });
+    // przesycenie nie osłabia eliksiru: nawet przy 95% wraca cała mana
+    const soaked = { ...s, sat: 95, coins: 100000 };
+    expect(G.drink(soaked, 0, always(0.99))).toMatchObject({ mana: 100, sat: 100 });
+    expect(G.canDrink({ ...soaked, sat: 100 }, 0)).toBe(false);
   });
 
-  it('przesycony mag płaci więcej za słabszy efekt', () => {
-    const s = { ...G.fresh(), mana: 0, coins: 1000, sat: 45 };
-    expect(G.elixirPrice(s, 0)).toBe(48);
-    expect(G.drink(s, 0, always(0.99)).mana).toBe(70);
+  it('każdy wypity eliksir podraża następny o 35%, więc przy 50% przesycenia kosztuje 20 razy więcej', () => {
+    const s = { ...G.fresh(), w: 2000, wo: 2000, h: 2000, coins: 1e6, mana: 0 };
+    expect(G.power(s)).toBe(1667);
+    expect(G.elixirPrice(s)).toBe(130); // 5 + 0,075 * 1667
+    expect(G.elixirPrice({ ...s, sat: 5 })).toBe(176);
+    expect(G.elixirPrice({ ...s, sat: 25 })).toBe(583);
+    expect(G.elixirPrice({ ...s, sat: 50 })).toBe(2614);
+    expect(G.elixirPrice({ ...s, sat: 75 })).toBe(11723);
+    expect(G.elixirPrice({ ...s, sat: 50 }) / G.elixirPrice(s)).toBeCloseTo(20.1, 1);
+    // cena idzie w górę razem z mocą, żeby karczma liczyła się także późno w semestrze
+    expect(G.elixirPrice({ ...s, w: 20000, wo: 20000, h: 20000 })).toBe(1255);
   });
 
-  it('ziółka zbijają przesycenie do zera za dukaty i nie zużywają iskry', () => {
-    const s = { ...G.fresh(), sat: 30, coins: 100 };
-    expect(G.cleanseCost(s)).toBe(23); // 30 * 0,75
-    expect(G.cleanse(s)).toMatchObject({ sat: 0, coins: 77, sparks: s.sparks });
-    expect(cureRow(s)).toEqual({ text: 'Zbij do zera: 23 duk.', disabled: false });
-    expect(G.cleanseCost({ ...s, renoma: 2000 })).toBe(173); // cena rośnie z renomą
+  it('kuracja zbija przesycenie do zera, nie zużywa iskry i kosztuje zawsze tyle, co 40 czystych eliksirów', () => {
+    const s = { ...G.fresh(), w: 2000, wo: 2000, h: 2000, coins: 10000, sat: 30 };
+    expect(G.cleanseCost(s)).toBe(5201); // 40 * 130,025
+    expect(G.cleanseCost({ ...s, sat: 90 })).toBe(5201);
+    expect(G.cleanse(s)).toMatchObject({ sat: 0, coins: 4799, sparks: s.sparks });
+    // opłaca się dopiero przy wyższym przesyceniu: przy 30% eliksir kosztuje 6 razy mniej niż kuracja
+    expect(G.cleanseCost(s) / G.elixirPrice(s)).toBeGreaterThan(6);
+    expect(G.cleanseCost(s) / G.elixirPrice({ ...s, sat: 60 })).toBeLessThan(1.2);
   });
 
   it('nie ma czego zbijać przy zerze ani za co bez dukatów', () => {
     const clean = { ...G.fresh(), sat: 0 };
     expect(G.cleanse(clean)).toBe(clean);
-    expect(cureRow(clean)).toEqual({ text: 'Przesycenie na zerze', disabled: true });
+    expect(tavern(clean)).toMatchObject({ cureText: 'Przesycenie na zerze', cureDisabled: true, cureNote: '' });
     const poor = { ...G.fresh(), sat: 60, coins: 10 };
     expect(G.cleanse(poor)).toBe(poor);
-    expect(cureRow(poor).disabled).toBe(true);
+    expect(tavern(poor)).toMatchObject({ cureDisabled: true, cureNote: 'Na kurację brakuje 208 duk.' });
+  });
+
+  it('karta karczmy pokazuje cenę, przesycenie i kurację razem oraz mówi, czemu nie da się pić', () => {
+    const s = { ...G.fresh(), house: 'jez' as const, w: 2000, wo: 2000, h: 2000, coins: 10000, mana: 0, sat: 25 };
+    expect(tavern(s)).toEqual({
+      name: 'Płynna błyskawica',
+      effect: 'Mana do pełna za 1 iskrę, +5% przesycenia',
+      price: '583 duk.',
+      drinkDisabled: false,
+      note: '',
+      sat: 25,
+      satText: 'Przesycenie, samo spada o 9 dziennie',
+      priceText: 'Eliksir kosztuje teraz 583 duk., po kuracji 130 duk.',
+      cureText: 'Kuracja do zera: 5201 duk.',
+      cureDisabled: false,
+      cureNote: '',
+    });
+    expect(tavern({ ...s, sat: 0 }).priceText).toBe('Każdy eliksir podraża następny o 35%.');
+    expect(tavern({ ...s, mana: 100 })).toMatchObject({ drinkDisabled: true, note: 'Mana jest pełna' });
+    expect(tavern({ ...s, sparks: 0 })).toMatchObject({ drinkDisabled: true, note: 'Brak iskier' });
+    expect(tavern({ ...s, coins: 500 })).toMatchObject({ drinkDisabled: true, note: 'Brakuje 83 duk.' });
+    expect(tavern({ ...s, sat: 100 }).note).toBe('Przesycenie na granicy, potrzebna kuracja');
   });
 });
 
@@ -452,9 +505,9 @@ describe('skrytka', () => {
   });
 
   it('zaczepka w karczmie zabiera tylko z sakiewki', () => {
-    const base: GameState = { ...G.fresh(), renoma: 100, risk: 100, mana: 10, coins: 1025 };
+    const base: GameState = { ...G.fresh(), renoma: 100, risk: 100, mana: 10, coins: 1005 };
     const exposed = G.drink(base, 0, always(0.99));
-    expect(exposed.coins).toBe(800); // 1000 po eliksirze, minus 20%
+    expect(exposed.coins).toBe(800); // 1000 po eliksirze za 5, minus 20%
     const safe = G.drink(G.deposit(base, 1000), 0, always(0.99));
     expect(safe.vault).toBe(950);
     expect(safe.coins).toBe(0);
@@ -526,7 +579,7 @@ describe('domy', () => {
 
   it('ulubiona statystyka domu rośnie szybciej w pojedynkach i na korepetycjach', () => {
     const strong = { ...G.fresh(), w: 300, wo: 300, h: 300 };
-    expect(G.duelGains({ ...strong, house: 'salamandra' }, 200)).toEqual({ w: 3, wo: 5, h: 3 });
+    expect(G.duelGains({ ...strong, house: 'salamandra' }, 200)).toEqual({ w: 5, wo: 7, h: 5 }); // 0,14 * 200^(2/3) = 4,8
     expect(G.duelGainText({ w: 2, wo: 4, h: 2 })).toBe('Wiedza +2, Wola +4, Hart +2');
     expect(G.duelGainText({ w: 3, wo: 3, h: 3 })).toBe('Wiedza, Wola i Hart +3');
     expect(G.lessonGain({ ...strong, house: 'puchacz' }, 'w')).toBe(23);
@@ -735,8 +788,8 @@ describe('wydarzenia dnia', () => {
     const plain = G.cast({ ...s, event: null }, always(0));
     const daily = G.cast(s, always(0));
     expect(daily.coins - 30).toBe((plain.coins - 30) * 2);
-    expect(plain.w - s.w).toBe(6); // 160 * 0,04 = 6,4
-    expect(daily.w - s.w).toBe(13); // 12,8 po podwojeniu
+    expect(plain.w - s.w).toBe(11); // 0,37 * 160^(2/3) = 10,9
+    expect(daily.w - s.w).toBe(22); // 21,8 po podwojeniu
     const other = G.cast(G.selectSpell(s, 8), always(0));
     expect(other.coins - 30).toBe(165);
     expect(spellRows(s).filter((r) => r.daily).map((r) => r.id)).toEqual([9]);
@@ -747,16 +800,16 @@ describe('wydarzenia dnia', () => {
     const s = G.selectDuel(ready({ event: { kind: 'duel', index: 8 } }), 8);
     const plain = G.fight({ ...s, event: null }, always(0.99));
     const daily = G.fight(s, always(0.99));
-    expect(plain.w - s.w).toBe(2); // 106 * 0,015 = 1,59
-    expect(daily.w - s.w).toBe(3); // 3,18 po podwojeniu
+    expect(plain.w - s.w).toBe(3); // 0,14 * 106^(2/3) = 3,1
+    expect(daily.w - s.w).toBe(6); // 6,3 po podwojeniu
     expect(duelRows(s)[8].daily).toBe(true);
     expect(duelRows(s)[7].daily).toBe(false);
   });
 
   it('dzień otwarty obniża cenę korepetycji, a żadne wydarzenie nie rusza cen eliksirów', () => {
-    expect(G.elixirPrice(ready({}), 0)).toBe(25);
+    const price = G.elixirPrice(ready({}));
     for (const kind of ['spell', 'duel', 'janitor', 'tutor'] as const) {
-      expect(G.elixirPrice(ready({ event: { kind, index: 0 } }), 0)).toBe(25);
+      expect(G.elixirPrice(ready({ event: { kind, index: 0 } }))).toBe(price);
     }
     expect(G.lessonCost(ready({}), 'w')).toBe(1800);
     expect(G.lessonCost(ready({ event: { kind: 'tutor', index: 0 } }), 'w')).toBe(1260);
@@ -833,7 +886,7 @@ describe('semestr', () => {
     // rekord to renoma za czyny (4000) plus za majątek (999 dukatów to 49 punktów)
     expect(next).toMatchObject({ sem: 2, seals: 9, best: 4049, day: 1, coins: 30, w: 8, renoma: 0 });
     expect(G.mult(next)).toBeCloseTo(1.27); // dukaty: +3% za pieczęć
-    expect(G.sealLearn(next)).toBeCloseTo(1.18); // nauka: +2% za pieczęć
+    expect(G.sealLearn(next)).toBeCloseTo(1.27); // nauka: +3% za pieczęć
     expect(next.house).toBeNull(); // dom wybiera się od nowa
     expect(next.lessons).toBe(0);
   });
@@ -842,7 +895,7 @@ describe('semestr', () => {
     const rng = seeded(42);
     let s = G.fresh();
     for (let i = 0; i < 6000; i++) {
-      s = s.over ? G.newSemester(s) : botStep(s, rng, i % 3 ? 'mixed' : 'spells');
+      s = s.over ? G.newSemester(s) : botStep(s, rng, i % 3 ? 'expert' : 'casual');
       for (const k of ['mana', 'sparks', 'sat', 'coins', 'pending', 'w', 'wo', 'h', 'renoma'] as const) {
         expect(Number.isInteger(s[k]) && s[k] >= 0, `${k}=${s[k]} w kroku ${i}`).toBe(true);
       }

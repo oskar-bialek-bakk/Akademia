@@ -7,12 +7,12 @@ export const SPARKS_CAP = 8;
 export const MANA_PER_DAY = 40;
 export const SAT_DECAY = 6;
 /**
- * Pieczęć dziekana daje na stałe +3% dukatów i +2% nauki. Nauka dostaje mniej celowo:
- * tempo wzrostu mocy w semestrze zależy od niej wykładniczo, więc przy równej premii
- * każdy kolejny semestr kończył się mocą kilka razy większą od poprzedniego.
+ * Pieczęć dziekana daje na stałe +3% dukatów i +3% nauki. Odkąd nauka rośnie wolniej niż moc
+ * przeciwnika (`GAIN_EXP`), premia do nauki podnosi końcową moc mniej więcej do sześcianu,
+ * a nie wykładniczo, więc kolejne pieczęcie przyspieszają grę coraz łagodniej.
  */
 export const SEAL_BONUS = 0.03;
-export const SEAL_LEARN_BONUS = 0.02;
+export const SEAL_LEARN_BONUS = 0.03;
 /**
  * Drabinki nie mają końca. Po ostatniej nazwanej pozycji każda kolejna jest o 40%
  * trudniejsza i bierze nazwę z ostatnich pięciu, z kolejnym numerem kręgu (II, III...).
@@ -23,6 +23,8 @@ export const LADDER_CYCLE = 5;
 export const LADDER_MAX = 400;
 /** O tyle rośnie wymagana moc zaklęć i przeciwników z każdym kolejnym semestrem. Nagrody zostają bez zmian. */
 export const SEMESTER_DIFFICULTY = 0.08;
+/** Trudność nie rośnie ponad dwukrotność: inaczej w bardzo późnym semestrze nie dałoby się zacząć gry. */
+export const DIFFICULTY_MAX = 2;
 /** Sesja egzaminacyjna: tyle ostatnich dni semestru ma premię do dukatów i renomy z zaklęć. */
 export const SESSION_DAYS = 3;
 export const SESSION_BONUS = 1.5;
@@ -181,13 +183,33 @@ export const ASSETS: AssetDef[] = [
 
 export interface ElixirDef {
   name: string;
-  mana: number;
   sat: number;
-  price: number;
 }
 
-/** Karczma podaje jeden eliksir: pełne odnowienie many. Mniejsze porcje okazały się zbędne. */
-export const ELIXIRS: ElixirDef[] = [{ name: 'Płynna błyskawica', mana: 100, sat: 15, price: 25 }];
+/**
+ * Karczma podaje jeden eliksir: zawsze przywraca całą manę i podnosi przesycenie o 5%.
+ * Przesycenie nie osłabia eliksiru, tylko go podraża.
+ */
+export const ELIXIRS: ElixirDef[] = [{ name: 'Płynna błyskawica', sat: 5 }];
+/** Cena eliksiru przy zerowym przesyceniu: stała część plus część rosnąca z mocą gracza. */
+export const ELIXIR_BASE = 5;
+export const ELIXIR_PER_POWER = 0.075;
+/** O tyle drożeje eliksir z każdym wypitym (czyli z każdymi 5% przesycenia): przy 50% kosztuje 20 razy więcej. */
+export const ELIXIR_STEP = 1.35;
+/** Kuracja zbija przesycenie do zera i kosztuje zawsze tyle, co tyle eliksirów przy zerowym przesyceniu. */
+export const CURE_ELIXIRS = 40;
+
+/**
+ * Nauka rośnie wolniej niż moc pokonanego przeciwnika lub trudność zaklęcia: z potęgą 2/3.
+ * Przy przyroście proporcjonalnym do mocy każda akcja dodawała stały procent, więc moc rosła
+ * wykładniczo i drobna przewaga (jeden dzień z premią, kilka pieczęci) mnożyła wynik kilka razy.
+ * Teraz moc rośnie mniej więcej jak sześcian liczby akcji.
+ */
+export const GAIN_EXP = 2 / 3;
+export const DUEL_GAIN = 0.14;
+export const SPELL_GAIN = 0.37;
+/** Wygrany pojedynek daje renomę równą mocy przeciwnika podzielonej przez tę liczbę. */
+export const DUEL_RENOMA = 25;
 
 /** Skrytka: prowizja od wpłaty i najmniejsza kwota, jaką da się wpłacić. */
 export const VAULT_FEE = 0.05;
@@ -203,9 +225,13 @@ export const RIVALS: { name: string; start: number; share: number }[] = [
   { name: 'Hortensja Wężyk', start: 2, share: 1 },
   { name: 'Teofil Sadza', start: 6, share: 0.3 },
 ];
-/** Renoma najlepszego rywala na koniec pierwszego semestru i jej wzrost w kolejnych, gdy nie ma do czego się odnieść. */
-export const RIVAL_BASE = 3400;
-export const RIVAL_SEM_GROWTH = 0.25;
+/**
+ * Renoma najlepszego rywala na koniec semestru u gracza bez pieczęci. Rośnie z pieczęciami gracza
+ * (premia do nauki podniesiona do potęgi `RIVAL_SEAL_EXP`), bo to one wyznaczają, ile da się ugrać.
+ * Liczby dobrane w symulacji: najlepszy rywal ma ok. 60% wyniku gracza, który gra bardzo dobrze.
+ */
+export const RIVAL_BASE = 10000;
+export const RIVAL_SEAL_EXP = 1.4;
 /** Najlepszy rywal celuje w tyle razy więcej renomy, niż gracz miał na koniec poprzedniego semestru. */
 export const RIVAL_MARGIN = 1.1;
 

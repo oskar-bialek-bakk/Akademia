@@ -170,11 +170,12 @@ export interface ElixirDef {
   price: number;
 }
 
-export const ELIXIRS: ElixirDef[] = [
-  { name: 'Napar z pokrzywy', mana: 25, sat: 3, price: 4 },
-  { name: 'Eliksir skupienia', mana: 60, sat: 8, price: 12 },
-  { name: 'Płynna błyskawica', mana: 100, sat: 15, price: 25 },
-];
+/** Karczma podaje jeden eliksir: pełne odnowienie many. Mniejsze porcje okazały się zbędne. */
+export const ELIXIRS: ElixirDef[] = [{ name: 'Płynna błyskawica', mana: 100, sat: 15, price: 25 }];
+
+/** Skrytka: prowizja od wpłaty i najmniejsza kwota, jaką da się wpłacić. */
+export const VAULT_FEE = 0.05;
+export const VAULT_MIN = 20;
 
 export const OLDER_STUDENTS = ['Gerwazy Kieł', 'Amelia Cierń', 'Protazy Żuk', 'Kordula Mgła'];
 

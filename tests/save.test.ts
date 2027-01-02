@@ -134,7 +134,7 @@ describe('kod zapisu', () => {
 describe('zapis z wersji 1', () => {
   // W wersji 1 drabinki były krótsze; wybór zapisany jako numer pozycji musi trafić w to samo zaklęcie.
   const v1 = (patch: Record<string, unknown>) => {
-    const { house: _house, lessons: _lessons, event: _event, track: _track, prev: _prev, ...old } = G.fresh();
+    const { house: _house, lessons: _lessons, event: _event, track: _track, prev: _prev, vault: _vault, ...old } = G.fresh();
     return JSON.stringify({ v: 1, savedAt: '2027-01-01T00:00:00.000Z', state: { ...old, ...patch } });
   };
 
@@ -168,6 +168,9 @@ describe('sanitize', () => {
     expect(s.house).toBeNull();
     expect(sanitize({ day: 1, house: 'wydra', lessons: 4 })).toMatchObject({ house: 'wydra', lessons: 4 });
     expect(sanitize({ day: 1, house: 'smok' })!.house).toBeNull();
+    expect(sanitize({ day: 1, vault: 250.4 })!.vault).toBe(250);
+    expect(sanitize({ day: 1, vault: -5 })!.vault).toBe(0);
+    expect(sanitize({ day: 1 })!.vault).toBe(0);
     expect(sanitize({ day: 1, event: { kind: 'spell', index: 999 } })!.event).toEqual({ kind: 'spell', index: SPELLS.length - 1 });
     expect(sanitize({ day: 1, event: { kind: 'burza' } })!.event).toBeNull();
     // promocja w karczmie została usunięta: zapis z takim wydarzeniem wczytuje się jako zwykły dzień

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DUELS, DUEL_COST, HOUSES, SPELLS } from '../src/game/data';
+import { DUELS, DUEL_COST, ELIXIRS, HOUSES, SPELLS } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState } from '../src/game/types';
 import {
@@ -9,11 +9,14 @@ import {
   difficultyText,
   duelRows,
   goal,
+  cureRow,
+  elixirRows,
   harvest,
   lessonRows,
   slots,
   spellRows,
   today,
+  vault,
 } from '../src/game/view';
 import { botStep, seeded } from './helpers';
 
@@ -255,6 +258,100 @@ describe('zbiory z procentem składanym', () => {
   });
 });
 
+describe('karczma', () => {
+  it('podaje jeden eliksir, który odnawia całą manę', () => {
+    expect(ELIXIRS).toHaveLength(1);
+    const s = { ...G.fresh(), mana: 5, coins: 100 };
+    const after = G.drink(s, 0, always(0.99));
+    expect(after).toMatchObject({ mana: 100, sparks: s.sparks - 1, coins: 75, sat: 15 });
+    expect(elixirRows(s)).toEqual([{ name: 'Płynna błyskawica', effect: '+100 many, +15% przesycenia', price: '25 duk.', disabled: false }]);
+  });
+
+  it('przesycony mag płaci więcej za słabszy efekt', () => {
+    const s = { ...G.fresh(), mana: 0, coins: 1000, sat: 45 };
+    expect(G.elixirPrice(s, 0)).toBe(48);
+    expect(G.drink(s, 0, always(0.99)).mana).toBe(70);
+  });
+
+  it('ziółka zbijają przesycenie do zera za dukaty i nie zużywają iskry', () => {
+    const s = { ...G.fresh(), sat: 30, coins: 100 };
+    expect(G.cleanseCost(s)).toBe(23); // 30 * 0,75
+    expect(G.cleanse(s)).toMatchObject({ sat: 0, coins: 77, sparks: s.sparks });
+    expect(cureRow(s)).toEqual({ text: 'Zbij do zera: 23 duk.', disabled: false });
+    expect(G.cleanseCost({ ...s, renoma: 2000 })).toBe(173); // cena rośnie z renomą
+  });
+
+  it('nie ma czego zbijać przy zerze ani za co bez dukatów', () => {
+    const clean = { ...G.fresh(), sat: 0 };
+    expect(G.cleanse(clean)).toBe(clean);
+    expect(cureRow(clean)).toEqual({ text: 'Przesycenie na zerze', disabled: true });
+    const poor = { ...G.fresh(), sat: 60, coins: 10 };
+    expect(G.cleanse(poor)).toBe(poor);
+    expect(cureRow(poor).disabled).toBe(true);
+  });
+});
+
+describe('skrytka', () => {
+  it('wpłata kosztuje 5% prowizji, wypłata jest darmowa', () => {
+    const s = { ...G.fresh(), coins: 1000 };
+    const inVault = G.deposit(s, 1000);
+    expect(inVault).toMatchObject({ coins: 0, vault: 950 });
+    expect(G.withdraw(inVault)).toMatchObject({ coins: 950, vault: 0 });
+    expect(G.deposit(G.deposit(s, 500), 500).vault).toBe(950);
+  });
+
+  it('najmniejsza wpłata to 20 dukatów i nie da się wpłacić więcej, niż się ma', () => {
+    const s = { ...G.fresh(), coins: 100 };
+    expect(G.deposit(s, 19)).toBe(s);
+    expect(G.deposit(s, 101)).toBe(s);
+    expect(G.deposit(s, 20.5)).toBe(s);
+    expect(G.deposit(s, 20)).toMatchObject({ coins: 80, vault: 19 });
+    expect(G.withdraw(s)).toBe(s);
+  });
+
+  it('zaczepka w karczmie zabiera tylko z sakiewki', () => {
+    const base: GameState = { ...G.fresh(), renoma: 100, risk: 100, mana: 10, coins: 1025 };
+    const exposed = G.drink(base, 0, always(0.99));
+    expect(exposed.coins).toBe(800); // 1000 po eliksirze, minus 20%
+    const safe = G.drink(G.deposit(base, 1000), 0, always(0.99));
+    expect(safe.vault).toBe(950);
+    expect(safe.coins).toBe(0);
+    expect(safe.coins + safe.vault).toBeGreaterThan(exposed.coins);
+  });
+
+  it('za dukaty w skrytce nic się nie kupi, dopóki się ich nie wypłaci', () => {
+    const s = G.deposit({ ...G.fresh(), coins: 500 }, 500);
+    expect(G.canBuyGear(s, 0)).toBe(false);
+    expect(G.canBuyGear(G.withdraw(s), 0)).toBe(true);
+  });
+
+  it('karta skrytki podaje gotowe kwoty i prowizję', () => {
+    const v = vault({ ...G.fresh(), coins: 301, vault: 40 });
+    expect(v).toMatchObject({
+      amountText: '40 duk.',
+      all: 301,
+      half: 150,
+      allText: 'Wpłać wszystko (301)',
+      halfText: 'Wpłać połowę (150)',
+      allDisabled: false,
+      halfDisabled: false,
+      feeText: 'Prowizja od całości: 15 duk.',
+      withdrawText: 'Wypłać 40',
+      withdrawDisabled: false,
+    });
+    expect(vault(G.fresh())).toMatchObject({ allDisabled: false, halfDisabled: true, withdrawDisabled: true });
+    expect(vault({ ...G.fresh(), coins: 5 }).feeText).toContain('20 dukatów');
+  });
+
+  it('skrytka przepada z końcem semestru jak reszta dukatów', () => {
+    let s = G.deposit({ ...G.fresh(), coins: 500 }, 500);
+    for (let i = 0; i < 20; i++) s = G.endDay(s, always(0.5));
+    expect(s.over).toBe(true);
+    expect(G.withdraw(s)).toBe(s);
+    expect(G.newSemester(s).vault).toBe(0);
+  });
+});
+
 describe('domy', () => {
   it('dom wybiera się raz na semestr', () => {
     const s = G.chooseHouse(G.fresh(), 'jez');
@@ -430,9 +527,9 @@ describe('wydarzenia dnia', () => {
   });
 
   it('dzień otwarty obniża cenę korepetycji, a żadne wydarzenie nie rusza cen eliksirów', () => {
-    expect(G.elixirPrice(ready({}), 2)).toBe(25);
+    expect(G.elixirPrice(ready({}), 0)).toBe(25);
     for (const kind of ['spell', 'duel', 'janitor', 'tutor'] as const) {
-      expect(G.elixirPrice(ready({ event: { kind, index: 0 } }), 2)).toBe(25);
+      expect(G.elixirPrice(ready({ event: { kind, index: 0 } }), 0)).toBe(25);
     }
     expect(G.lessonCost(ready({}), 'w')).toBe(1800);
     expect(G.lessonCost(ready({ event: { kind: 'tutor', index: 0 } }), 'w')).toBe(1260);

@@ -25,6 +25,8 @@ import {
   SPELLS,
   STAT_NAMES,
   TUTOR_SALE,
+  VAULT_FEE,
+  VAULT_MIN,
   type AssetDef,
   type HouseDef,
 } from './data';
@@ -39,6 +41,7 @@ export function fresh(sem = 1, best = 0, seals = 0, prev: Track | null = null): 
   return {
     house: null,
     lessons: 0,
+    vault: 0,
     event: null,
     track: { p: [], r: [] },
     prev,
@@ -205,8 +208,8 @@ export const dailyIncome = (s: GameState) =>
 export const tierSem = (tier: number) => (tier >= 6 ? 3 : tier >= 5 ? 2 : 1);
 
 export const bribeCost = (s: GameState) => 10 + Math.round(s.renoma * 0.6);
-export const herbsCost = (s: GameState) => 15 + Math.round(s.renoma / 20);
-export const fullCost = (s: GameState) => 60 + Math.round(s.renoma / 6);
+/** Cena zbicia przesycenia do zera: zależy od tego, ile go jest, i rośnie z renomą. */
+export const cleanseCost = (s: GameState) => Math.max(1, Math.round(s.sat * (0.75 + s.renoma / 400)));
 export const elixirPrice = (s: GameState, i: number) =>
   Math.round(ELIXIRS[i].price * (1 + s.sat / 50));
 export const elixirMana = (s: GameState, i: number) =>
@@ -405,23 +408,48 @@ export function drink(s: GameState, i: number, rng: Rng): GameState {
   return put(s, patch, entry, last);
 }
 
-export function herbs(s: GameState): GameState {
-  const c = herbsCost(s);
-  if (s.over || s.sat === 0 || s.coins < c) return s;
-  return put(s, { coins: s.coins - c, sat: Math.max(0, s.sat - 20) }, 'Ziółka siostry Melisy: przesycenie spada.', {
-    ok: true,
-    title: 'Ziółka wypite',
-    text: 'Przesycenie spadło o 20 punktów.',
-  });
-}
 
-export function fullClean(s: GameState): GameState {
-  const c = fullCost(s);
-  if (s.over || s.sat === 0 || s.coins < c || s.sparks < 1) return s;
-  return put(s, { coins: s.coins - c, sparks: s.sparks - 1, sat: 0 }, 'Pełne oczyszczenie u siostry Melisy.', {
+export const canCleanse = (s: GameState) => !s.over && s.sat > 0 && s.coins >= cleanseCost(s);
+
+/** Ziółka siostry Melisy: przesycenie do zera za dukaty, bez zużywania iskry. */
+export function cleanse(s: GameState): GameState {
+  if (!canCleanse(s)) return s;
+  const c = cleanseCost(s);
+  return put(s, { coins: s.coins - c, sat: 0 }, `Ziółka siostry Melisy: przesycenie do zera za ${c} dukatów.`, {
     ok: true,
     title: 'Czysto jak łza',
     text: 'Przesycenie wróciło do zera.',
+  });
+}
+
+/* ---------- skrytka ---------- */
+
+/** Prowizja od wpłaty danej kwoty; co najmniej 1 dukat. */
+export const vaultFee = (amount: number) => Math.max(1, Math.round(amount * VAULT_FEE));
+export const canDeposit = (s: GameState, amount: number) =>
+  !s.over && Number.isInteger(amount) && amount >= VAULT_MIN && amount <= s.coins;
+
+/**
+ * Wpłata do skrytki. Dukaty w skrytce są bezpieczne przed zaczepką w karczmie,
+ * ale wpłata kosztuje prowizję, więc opłaca się dopiero przy wyższym ryzyku.
+ */
+export function deposit(s: GameState, amount: number): GameState {
+  if (!canDeposit(s, amount)) return s;
+  const fee = vaultFee(amount);
+  return put(s, { coins: s.coins - amount, vault: s.vault + amount - fee }, `Wpłata do skrytki: ${amount - fee} dukatów.`, {
+    ok: true,
+    title: 'Wpłacono do skrytki',
+    text: `${amount - fee} dukatów jest bezpiecznych, prowizja ${fee}.`,
+  });
+}
+
+/** Wypłata jest darmowa i zawsze zabiera wszystko. */
+export function withdraw(s: GameState): GameState {
+  if (s.over || s.vault <= 0) return s;
+  return put(s, { coins: s.coins + s.vault, vault: 0 }, `Wypłata ze skrytki: ${s.vault} dukatów.`, {
+    ok: true,
+    title: 'Wypłacono ze skrytki',
+    text: `+${s.vault} dukatów w sakiewce.`,
   });
 }
 

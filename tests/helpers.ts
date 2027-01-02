@@ -1,4 +1,4 @@
-import { ASSETS, DUELS, GEAR, SPELLS } from '../src/game/data';
+import { ASSETS, GEAR } from '../src/game/data';
 import * as G from '../src/game/engine';
 import type { GameState, HouseKey, Rng, StatKey } from '../src/game/types';
 
@@ -44,12 +44,12 @@ export function botStep(s: GameState, rng: Rng, style: Style, house: HouseKey = 
   if (style === 'mixed' && G.canFight(s) && s.coins > 60) {
     let best = -2;
     if (s.grudge && G.duelChance(p, s.grudge.power) >= 70) best = -1;
-    else DUELS.forEach((_, i) => G.duelChance(p, G.duelPower(s, i)) >= 80 && (best = i));
+    else for (let i = 0; i < G.duelCount(s); i++) if (G.duelChance(p, G.duelPower(s, i)) >= 80) best = i;
     if (best !== -2) return G.fight(s.selD === best ? s : G.selectDuel(s, best), rng);
   }
   let spell = -1;
-  SPELLS.forEach((_, i) => G.spellChance(p, G.spellDiff(s, i)) >= 60 && (spell = i));
-  if (spell >= 0 && s.mana >= SPELLS[spell].cost) return G.cast(s.sel === spell ? s : G.selectSpell(s, spell), rng);
+  for (let i = 0; i < G.spellCount(s); i++) if (G.spellChance(p, G.spellDiff(s, i)) >= 60) spell = i;
+  if (spell >= 0 && s.mana >= G.spellAt(spell).cost) return G.cast(s.sel === spell ? s : G.selectSpell(s, spell), rng);
   if (s.sat < 60 && G.canDrink(s, 0)) return G.drink(s, 0, rng);
   if (s.sat >= 40 && G.canCleanse(s)) return G.cleanse(s);
   return G.endDay(s, rng);
@@ -62,4 +62,8 @@ export function playSemester(start: GameState, rng: Rng, style: Style, house: Ho
   return s;
 }
 
-export const reach = (s: GameState) => SPELLS.filter((_, i) => G.spellChance(G.power(s), G.spellDiff(s, i)) > 0).length;
+export const reach = (s: GameState) => {
+  let n = 0;
+  for (let i = 0; i < G.spellCount(s); i++) if (G.spellChance(G.power(s), G.spellDiff(s, i)) > 0) n++;
+  return n;
+};

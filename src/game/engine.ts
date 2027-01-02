@@ -8,6 +8,9 @@ import {
   GEAR,
   HARVEST_INTEREST,
   HOUSES,
+  LADDER_CYCLE,
+  LADDER_MAX,
+  LADDER_STEP,
   LESSON_GAIN,
   LESSON_GROWTH,
   LESSON_PRICE,
@@ -30,7 +33,9 @@ import {
   VAULT_MIN,
   WEALTH_PER_RENOMA,
   type AssetDef,
+  type DuelDef,
   type HouseDef,
+  type SpellDef,
 } from './data';
 import type { DayEvent, EventKind, GameState, HouseKey, Notice, Rng, StatKey, Tab, Track } from './types';
 
@@ -111,9 +116,68 @@ export const duelCost = (s: GameState) => perks(s).duelCost;
 
 /** Mnożnik wymaganej mocy w tym semestrze: z każdym kolejnym zaklęcia i przeciwnicy są o 8% trudniejsi. */
 export const difficulty = (s: GameState) => 1 + SEMESTER_DIFFICULTY * (s.sem - 1);
+/* ---------- drabinki bez końca ---------- */
+
+function roman(n: number): string {
+  const parts: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [value, sign] of parts) {
+    while (n >= value) {
+      out += sign;
+      n -= value;
+    }
+  }
+  return out;
+}
+
+/** Zaokrągla do dwóch cyfr znaczących, żeby wyliczone trudności wyglądały jak ręcznie wpisane. */
+function nice(x: number): number {
+  const unit = Math.pow(10, Math.max(0, Math.floor(Math.log10(x)) - 1));
+  return Math.round(x / unit) * unit;
+}
+
+/** Numer kręgu i nazwa źródłowa dla pozycji leżącej `n` szczebli za końcem nazwanej listy. */
+function beyond<T extends { name: string }>(list: T[], n: number): { src: T; name: string } {
+  const src = list[list.length - LADDER_CYCLE + ((n - 1) % LADDER_CYCLE)];
+  return { src, name: `${src.name} ${roman(Math.floor((n - 1) / LADDER_CYCLE) + 2)}` };
+}
+
+/** Zaklęcie o danym numerze: nazwane z listy albo wyliczone, gdy gracz wyszedł poza listę. */
+export function spellAt(i: number): SpellDef {
+  if (i < SPELLS.length) return SPELLS[i];
+  const n = i - SPELLS.length + 1;
+  const last = SPELLS[SPELLS.length - 1];
+  return { name: beyond(SPELLS, n).name, diff: nice(last.diff * Math.pow(LADDER_STEP, n)), cost: last.cost };
+}
+
+export function duelAt(i: number): DuelDef {
+  if (i < DUELS.length) return DUELS[i];
+  const n = i - DUELS.length + 1;
+  return { name: beyond(DUELS, n).name, power: nice(DUELS[DUELS.length - 1].power * Math.pow(LADDER_STEP, n)) };
+}
+
 /** Trudność zaklęcia w tym semestrze. Nagrody liczą się nadal od trudności bazowej. */
-export const spellDiff = (s: GameState, i: number) => Math.round(SPELLS[i].diff * difficulty(s));
-export const duelPower = (s: GameState, i: number) => Math.round(DUELS[i].power * difficulty(s));
+export const spellDiff = (s: GameState, i: number) => Math.round(spellAt(i).diff * difficulty(s));
+export const duelPower = (s: GameState, i: number) => Math.round(duelAt(i).power * difficulty(s));
+
+/** Ile pozycji pokazać: całą nazwaną listę, a ponad nią wszystko w zasięgu i dwie następne. */
+function ladderCount(named: number, reachable: (i: number) => boolean): number {
+  let i = 0;
+  while (i < LADDER_MAX && reachable(i)) i++;
+  return Math.min(LADDER_MAX, Math.max(named, i + 2));
+}
+
+export function spellCount(s: GameState): number {
+  const p = power(s);
+  return ladderCount(SPELLS.length, (i) => spellChance(p, spellDiff(s, i)) > 0);
+}
+
+export function duelCount(s: GameState): number {
+  const p = power(s);
+  return ladderCount(DUELS.length, (i) => duelChance(p, duelPower(s, i)) > 0);
+}
+
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /** Sesja egzaminacyjna: ostatnie dni semestru z premią do dukatów i renomy z zaklęć. */
 export const inSession = (s: GameState) => !s.over && s.day > DAYS - SESSION_DAYS;
@@ -134,12 +198,15 @@ export function rollEvent(s: GameState, rng: Rng): DayEvent {
   const r = rng();
   const pick = (candidates: number[]) => (candidates.length ? candidates[Math.floor(rng() * candidates.length)] : 0);
   if (r < 0.4) {
-    const ok = SPELLS.map((_, i) => i).filter((i) => spellChance(p, spellDiff(s, i)) > 0 && teaches(p, spellDiff(s, i)));
-    return { kind: 'spell', index: pick(ok) };
+    const inReach = range(spellCount(s)).filter((i) => spellChance(p, spellDiff(s, i)) > 0);
+    const ok = inReach.filter((i) => teaches(p, spellDiff(s, i)));
+    // Gdyby nic w zasięgu już nie uczyło, wyróżniamy najtrudniejsze, a nie pierwsze z listy.
+    return { kind: 'spell', index: ok.length ? pick(ok) : (inReach[inReach.length - 1] ?? 0) };
   }
   if (r < 0.7) {
-    const ok = DUELS.map((_, i) => i).filter((i) => duelChance(p, duelPower(s, i)) > 0 && teaches(p, duelPower(s, i)));
-    return { kind: 'duel', index: pick(ok) };
+    const inReach = range(duelCount(s)).filter((i) => duelChance(p, duelPower(s, i)) > 0);
+    const ok = inReach.filter((i) => teaches(p, duelPower(s, i)));
+    return { kind: 'duel', index: ok.length ? pick(ok) : (inReach[inReach.length - 1] ?? 0) };
   }
   return { kind: r < 0.85 ? 'janitor' : 'tutor', index: 0 };
 }
@@ -261,12 +328,12 @@ function put(s: GameState, patch: Partial<GameState>, entry: string | null, last
 
 export const go = (s: GameState, tab: Tab): GameState => ({ ...s, tab, last: null });
 export const selectSpell = (s: GameState, i: number): GameState =>
-  i >= 0 && i < SPELLS.length ? { ...s, sel: i } : s;
+  Number.isInteger(i) && i >= 0 && i < spellCount(s) ? { ...s, sel: i } : s;
 export const selectDuel = (s: GameState, i: number): GameState =>
-  (i === -1 && s.grudge) || (i >= 0 && i < DUELS.length) ? { ...s, selD: i } : s;
+  (i === -1 && s.grudge) || (Number.isInteger(i) && i >= 0 && i < duelCount(s)) ? { ...s, selD: i } : s;
 
 export function cast(s: GameState, rng: Rng): GameState {
-  const d = SPELLS[s.sel];
+  const d = spellAt(s.sel);
   const diff = spellDiff(s, s.sel);
   const p = power(s);
   const ch = spellChance(p, diff);
@@ -325,7 +392,7 @@ export function fight(s: GameState, rng: Rng): GameState {
   // `power` to moc do pokonania w tym semestrze, `base` to moc bazowa, od której liczą się nagrody.
   const def = g
     ? { name: g.name, power: g.power, base: g.power }
-    : { name: DUELS[s.selD].name, power: duelPower(s, s.selD), base: DUELS[s.selD].power };
+    : { name: duelAt(s.selD).name, power: duelPower(s, s.selD), base: duelAt(s.selD).power };
   const daily = !g && isDaily(s, 'duel', s.selD) ? EVENT_BONUS : 1;
   const p = power(s);
   if (duelChance(p, def.power) === 0) return s;

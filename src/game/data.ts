@@ -7,6 +7,14 @@ export const SPARKS_CAP = 8;
 export const MANA_PER_DAY = 40;
 export const SAT_DECAY = 6;
 export const SEAL_BONUS = 0.03;
+/**
+ * Drabinki nie mają końca. Po ostatniej nazwanej pozycji każda kolejna jest o 40%
+ * trudniejsza i bierze nazwę z ostatnich pięciu, z kolejnym numerem kręgu (II, III...).
+ */
+export const LADDER_STEP = 1.4;
+export const LADDER_CYCLE = 5;
+/** Bezpiecznik: tyle pozycji drabinka może mieć najwyżej. */
+export const LADDER_MAX = 400;
 /** O tyle rośnie wymagana moc zaklęć i przeciwników z każdym kolejnym semestrem. Nagrody zostają bez zmian. */
 export const SEMESTER_DIFFICULTY = 0.08;
 /** Sesja egzaminacyjna: tyle ostatnich dni semestru ma premię do dukatów i renomy z zaklęć. */

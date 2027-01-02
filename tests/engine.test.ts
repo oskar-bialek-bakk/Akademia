@@ -5,6 +5,7 @@ import type { GameState } from '../src/game/types';
 import {
   actionBar,
   assetRows,
+  compact,
   renomaBreakdown,
   comparison,
   difficultyText,
@@ -527,17 +528,99 @@ describe('korepetycje', () => {
   });
 });
 
+describe('drabinki bez końca', () => {
+  it('za nazwaną listą są kolejne kręgi, każdy szczebel o 40% trudniejszy', () => {
+    expect(G.spellAt(19).name).toBe('Wyprostowanie Krzywej Wieży');
+    expect(G.spellAt(20)).toEqual({ name: 'Zatrzymanie zegara na wieży II', diff: 6600, cost: 100 });
+    expect(G.spellAt(24).name).toBe('Wyprostowanie Krzywej Wieży II');
+    expect(G.spellAt(25).name).toBe('Zatrzymanie zegara na wieży III');
+    expect(G.duelAt(18).name).toBe('Smok z herbu akademii');
+    expect(G.duelAt(19)).toEqual({ name: 'Gargulec z dachu wieży II', power: 4300 });
+    expect(G.duelAt(23).name).toBe('Smok z herbu akademii II');
+    for (let i = 19; i < 80; i++) {
+      const step = G.spellAt(i + 1).diff / G.spellAt(i).diff;
+      expect(step, `zaklęcie ${i + 1}`).toBeGreaterThan(1.3);
+      expect(step, `zaklęcie ${i + 1}`).toBeLessThan(1.5);
+      const duelStep = G.duelAt(i + 1).power / G.duelAt(i).power;
+      expect(duelStep, `przeciwnik ${i + 1}`).toBeGreaterThan(1.3);
+      expect(duelStep, `przeciwnik ${i + 1}`).toBeLessThan(1.5);
+    }
+  });
+
+  it('lista pokazuje całą nazwaną część, a przy większej mocy także wszystko w zasięgu i dwie następne pozycje', () => {
+    expect(G.spellCount(G.fresh())).toBe(SPELLS.length);
+    expect(G.duelCount(G.fresh())).toBe(DUELS.length);
+    // stan ze zgłoszenia: semestr 4, moc 9830, cała nazwana drabinka dawno przerośnięta
+    const strong: GameState = { ...G.fresh(4), house: 'jez', w: 10227, wo: 10500, h: 13418 };
+    expect(G.power(strong)).toBe(9145);
+    const spells = spellRows(strong);
+    const duels = duelRows(strong);
+    expect(spells.length).toBeGreaterThan(SPELLS.length);
+    expect(duels.length).toBeGreaterThan(DUELS.length);
+    expect(spells.slice(-2).every((r) => r.chance === 0)).toBe(true);
+    expect(duels.slice(-2).every((r) => r.chance === 0)).toBe(true);
+    expect(spells[spells.length - 3].chance).toBeGreaterThan(0);
+    // są przeciwnicy i zaklęcia, które uczą
+    expect(duels.some((r) => r.chance >= 60 && r.note.startsWith('Wiedza'))).toBe(true);
+    expect(spells.some((r) => r.chance >= 60 && !r.note.includes('już nie uczy'))).toBe(true);
+    expect(goal(strong).note).toContain('Brakuje');
+  });
+
+  it('da się wybrać i rzucić zaklęcie spoza nazwanej listy, a nagroda rośnie z jego trudnością', () => {
+    const strong: GameState = { ...G.fresh(), w: 60000, wo: 7, h: 6 };
+    const s = G.selectSpell(strong, 22);
+    expect(s.sel).toBe(22);
+    expect(G.selectSpell(strong, G.spellCount(strong))).toBe(strong);
+    const after = G.cast(s, always(0));
+    expect(after.coins - 30).toBe(Math.round(G.spellAt(22).diff * 1.5));
+    expect(actionBar(s, 'spell').name).toBe(G.spellAt(22).name);
+    const d = G.selectDuel(strong, 21);
+    expect(G.fight(d, always(0.99)).w).toBeGreaterThan(d.w);
+  });
+
+  it('wydarzenie dnia nie wskazuje kukły, gdy gracz przerósł nazwaną listę', () => {
+    const strong: GameState = { ...G.fresh(4), house: 'jez', w: 10227, wo: 10500, h: 13418 };
+    const p = G.power(strong);
+    const rng = seeded(3);
+    for (let i = 0; i < 300; i++) {
+      const e = G.rollEvent(strong, rng);
+      if (e.kind === 'duel') {
+        expect(G.teaches(p, G.duelPower(strong, e.index)), `przeciwnik ${e.index}`).toBe(true);
+        expect(G.duelChance(p, G.duelPower(strong, e.index))).toBeGreaterThan(0);
+      }
+      if (e.kind === 'spell') expect(G.teaches(p, G.spellDiff(strong, e.index)), `zaklęcie ${e.index}`).toBe(true);
+    }
+  });
+});
+
+describe('zapis dużych liczb', () => {
+  it('pasek statystyk skraca liczby od 10 tysięcy w górę', () => {
+    expect([0, 9999, 10000, 10227, 14233, 99949, 123456, 999949, 1500000].map(compact)).toEqual([
+      '0',
+      '9999',
+      '10 tys.',
+      '10,2 tys.',
+      '14,2 tys.',
+      '99,9 tys.',
+      '123 tys.',
+      '1000 tys.',
+      '1,5 mln',
+    ]);
+  });
+});
+
 describe('gęstość drabinek', () => {
   it('przy każdej mocy jest co uczy, a następny szczebel nie jest za daleko', () => {
-    for (let p = 40; p <= 3000; p += 7) {
+    for (let p = 40; p <= 3000000; p = Math.ceil(p * 1.013)) {
       const s = { ...G.fresh(), w: p * 3 - 10, wo: 7, h: 6 };
       const power = G.power(s);
-      const teachingSpells = spellRows(s).filter((r, i) => r.chance >= 60 && G.teaches(power, SPELLS[i].diff));
-      const teachingDuels = duelRows(s).filter((r, i) => r.chance >= 60 && G.teaches(power, DUELS[i].power));
+      const teachingSpells = spellRows(s).filter((r, i) => r.chance >= 60 && G.teaches(power, G.spellDiff(s, i)));
+      const teachingDuels = duelRows(s).filter((r, i) => r.chance >= 60 && G.teaches(power, G.duelPower(s, i)));
       expect(teachingSpells.length, `zaklęcia przy mocy ${power}`).toBeGreaterThanOrEqual(2);
       expect(teachingDuels.length, `pojedynki przy mocy ${power}`).toBeGreaterThanOrEqual(2);
-      const nextSpell = SPELLS.find((d) => G.spellChance(power, d.diff) === 0)!;
-      expect(G.spellReach(nextSpell.diff) / power, `następne zaklęcie przy mocy ${power}`).toBeLessThanOrEqual(1.5);
+      const nextSpell = spellRows(s).findIndex((r) => r.chance === 0);
+      expect(nextSpell, `jest następne zaklęcie przy mocy ${power}`).toBeGreaterThanOrEqual(0);
+      expect(G.spellReach(G.spellDiff(s, nextSpell)) / power, `następne zaklęcie przy mocy ${power}`).toBeLessThanOrEqual(1.5);
     }
   });
 });

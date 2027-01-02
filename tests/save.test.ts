@@ -161,7 +161,7 @@ describe('sanitize', () => {
     expect(s.coins).toBe(0);
     expect(s.sat).toBe(0);
     expect(s.tab).toBe('home');
-    expect(s.sel).toBe(SPELLS.length - 1);
+    expect(s.sel).toBe(99); // drabinka nie ma końca, więc wysoki numer jest poprawny
     expect(s.selD).toBeNull(); // rewanż bez przeciwnika
     expect(s.gear).toEqual({ wand: 6, robe: 0, amulet: 0, hat: 0 });
     expect(s.rivals).toHaveLength(3);
@@ -171,7 +171,8 @@ describe('sanitize', () => {
     expect(sanitize({ day: 1, vault: 250.4 })!.vault).toBe(250);
     expect(sanitize({ day: 1, vault: -5 })!.vault).toBe(0);
     expect(sanitize({ day: 1 })!.vault).toBe(0);
-    expect(sanitize({ day: 1, event: { kind: 'spell', index: 999 } })!.event).toEqual({ kind: 'spell', index: SPELLS.length - 1 });
+    expect(sanitize({ day: 1, event: { kind: 'spell', index: 99999 } })!.event).toEqual({ kind: 'spell', index: 399 });
+    expect(sanitize({ day: 1, sel: 99999 })!.sel).toBe(399);
     expect(sanitize({ day: 1, event: { kind: 'burza' } })!.event).toBeNull();
     // promocja w karczmie została usunięta: zapis z takim wydarzeniem wczytuje się jako zwykły dzień
     expect(sanitize({ day: 1, event: { kind: 'tavern', index: 0 } })!.event).toBeNull();

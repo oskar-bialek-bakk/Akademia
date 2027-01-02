@@ -20,8 +20,14 @@ export function App() {
   const bar = picking ? null : loc === 'spells' ? V.actionBar(s, 'spell') : loc === 'duels' ? V.actionBar(s, 'duel') : null;
   const go = (tab: Tab) => act((x) => G.go(x, tab));
 
+  // Po wejściu na ekran przewijamy na górę, a na drabinkach od razu do wybranej pozycji:
+  // przy wysokiej mocy leży ona daleko w dół listy.
   useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 });
+    const main = mainRef.current;
+    if (!main) return;
+    const picked = s.tab === 'spells' || s.tab === 'duels' ? main.querySelector<HTMLElement>('.pick.is-on') : null;
+    if (picked) picked.scrollIntoView({ block: 'center' });
+    else main.scrollTo({ top: 0 });
   }, [s.tab]);
 
   return (
@@ -282,7 +288,7 @@ function StatsStrip({ s }: { s: GameState }) {
           <div class="stat">
             <span class={`stat-top ${it.tone ? `is-${it.tone}` : ''}`}>
               <Icon name={it.icon} size={16} />
-              <span class="stat-value">{it.value}</span>
+              <span class="stat-value">{V.compact(it.value)}</span>
             </span>
             <span class="muted tiny">{it.label}</span>
           </div>

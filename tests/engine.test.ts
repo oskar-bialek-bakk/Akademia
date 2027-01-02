@@ -371,6 +371,27 @@ describe('skrytka', () => {
     expect(G.deposit(G.deposit(s, 500), 500).vault).toBe(950);
   });
 
+  it('dukaty w skrytce rosną co dzień o 3% z procentem składanym', () => {
+    let s: GameState = { ...G.fresh(), vault: 1000 };
+    const seen: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      s = G.endDay(s, always(0.5));
+      seen.push(s.vault);
+    }
+    expect(seen).toEqual([1030, 1061, 1093, 1126]);
+    expect(s.last?.text).toContain('skrytka urosła o 33');
+    expect(G.endDay(G.fresh(), always(0.5)).last?.text).toBe('+3 iskry, mana odpoczęła.');
+  });
+
+  it('po dwóch dniach odsetki pokrywają prowizję od wpłaty', () => {
+    let s = G.deposit({ ...G.fresh(), coins: 1000 }, 1000);
+    expect(s.vault).toBe(950);
+    s = G.endDay(G.endDay(s, always(0.5)), always(0.5));
+    expect(s.vault).toBe(1008); // 950 -> 979 -> 1008, czyli więcej niż wpłacone 1000
+    expect(vault(s).growthText).toBe('Rośnie o 3% dziennie. Jutro będzie tu 1038 duk.');
+    expect(vault(G.fresh()).growthText).toBe('Rośnie o 3% dziennie.');
+  });
+
   it('najmniejsza wpłata to 20 dukatów i nie da się wpłacić więcej, niż się ma', () => {
     const s = { ...G.fresh(), coins: 100 };
     expect(G.deposit(s, 19)).toBe(s);

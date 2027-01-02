@@ -177,6 +177,7 @@ export function Tavern({ s, act }: { s: GameState; act: Act }) {
           <div class="row-text">
             <span class="overline">Skrytka</span>
             <span class="card-name gold">{vault.amountText}</span>
+            <span class="muted small">{vault.growthText}</span>
           </div>
           <button class="btn-ghost btn-price" disabled={vault.withdrawDisabled} onClick={() => act(G.withdraw)}>
             {vault.withdrawText}

@@ -5,6 +5,7 @@ import type { GameState } from '../src/game/types';
 import {
   actionBar,
   assetRows,
+  renomaBreakdown,
   comparison,
   difficultyText,
   duelRows,
@@ -153,7 +154,7 @@ describe('pracownia', () => {
     const s = G.fresh();
     const rows = assetRows(s);
     expect(rows.map((r) => r.payback)).toEqual([50 / 10, 160 / 30, 520 / 90, 1700 / 260]);
-    expect(rows[0].paybackText).toBe('Zwrot po 5,0 dnia · do końca semestru 19 dni');
+    expect(rows[0].paybackText).toBe('Zwrot po 5,0 dnia, z odsprzedażą po 2,5 · do końca 19 dni');
     expect(rows.map((r) => r.best)).toEqual([true, false, false, false]);
     expect(rows.every((r) => !r.late)).toBe(true);
   });
@@ -168,9 +169,13 @@ describe('pracownia', () => {
   it('pieczęcie skracają zwrot, a pod koniec semestru zakup przestaje się zwracać', () => {
     const sealed = assetRows({ ...G.fresh(), seals: 10 }); // dochód x1,3
     expect(sealed[0].payback).toBeCloseTo(50 / 13);
-    const lateGame = assetRows({ ...G.fresh(), day: 16 }); // zostały 4 wypłaty
-    expect(lateGame[0].paybackText).toBe('Zwrot po 5,0 dnia · do końca semestru 4 dni');
-    expect(lateGame.every((r) => r.late)).toBe(true);
+    // Połowa ceny zostaje w majątku jako wartość odsprzedaży, więc zakup przestaje się opłacać
+    // dopiero wtedy, gdy do końca zostaje mniej dni niż połowa zwrotu.
+    const fourLeft = assetRows({ ...G.fresh(), day: 16 });
+    expect(fourLeft[0].paybackText).toBe('Zwrot po 5,0 dnia, z odsprzedażą po 2,5 · do końca 4 dni');
+    expect(fourLeft.every((r) => !r.late)).toBe(true);
+    const twoLeft = assetRows({ ...G.fresh(), day: 18 });
+    expect(twoLeft.every((r) => r.late)).toBe(true);
     expect(assetRows({ ...G.fresh(), day: 19 })[0].paybackText).toContain('1 dzień');
     expect(G.payoutsLeft({ ...G.fresh(), day: 20, over: true })).toBe(0);
   });
@@ -243,7 +248,7 @@ describe('zbiory z procentem składanym', () => {
     expect(harvest(s)).toMatchObject({ show: true, amountText: '200 duk.', disabled: false, last: false });
     expect(harvest(s).info).toBe('Nieodebrane rosną o 5% dziennie. Jutro będzie tu 260 duk.');
     expect(G.harvestTomorrow(s)).toBe(G.endDay(s, always(0.5)).pending);
-    expect(harvest(owner({ pending: 200, day: 20 })).info).toContain('przepadną');
+    expect(harvest(owner({ pending: 200, day: 20 })).info).toContain('liczą się do renomy');
     expect(harvest(owner())).toMatchObject({ show: true, disabled: true });
     expect(harvest(G.fresh()).show).toBe(false);
   });
@@ -255,6 +260,72 @@ describe('zbiory z procentem składanym', () => {
     end = G.endDay(end, always(0.5));
     expect(end.over).toBe(true);
     expect(G.newSemester(end).pending).toBe(0);
+  });
+});
+
+describe('majątek liczy się do renomy', () => {
+  it('sakiewka, skrytka, zbiory i wartość odsprzedaży chowańców dają 1 punkt za 20 dukatów', () => {
+    const s: GameState = {
+      ...G.fresh(),
+      renoma: 100,
+      coins: 400,
+      vault: 300,
+      pending: 200,
+      own: { sowa: 2, grzadka: 1, kociol: 0, szklarnia: 0 },
+    };
+    // sowy: 25 + 29 (połowa z 50 i z 57,5), grządka: 80
+    expect(G.assetsValue(s)).toBe(134);
+    expect(G.wealth(s)).toBe(1034);
+    expect(G.wealthRenoma(s)).toBe(51);
+    expect(G.renomaTotal(s)).toBe(151);
+    expect(renomaBreakdown(s)).toMatchObject({ total: 151, deeds: 100, fromWealth: 51, wealth: 1034 });
+  });
+
+  it('wartość chowańców równa się temu, co dałaby ich sprzedaż sztuka po sztuce', () => {
+    let s: GameState = { ...G.fresh(), w: 400, h: 400, coins: 1e6 };
+    for (let i = 0; i < 12; i++) s = G.buyAsset(s, i % 4);
+    const value = G.assetsValue(s);
+    let sold = s;
+    let got = 0;
+    for (let i = 0; i < 4; i++) {
+      while (sold.own[(['sowa', 'grzadka', 'kociol', 'szklarnia'] as const)[i]] > 0) {
+        const before = sold.coins;
+        sold = G.sellAsset(sold, i);
+        got += sold.coins - before;
+      }
+    }
+    expect(got).toBe(value);
+    // sprzedaż niczego nie zmienia w majątku ani w renomie, więc nie trzeba wyprzedawać przed końcem semestru
+    expect(G.wealth(sold)).toBe(G.wealth(s));
+    expect(G.renomaTotal(sold)).toBe(G.renomaTotal(s));
+  });
+
+  it('kupno chowańca obniża majątek o połowę ceny, a sprzętu i korepetycji o całą', () => {
+    const s: GameState = { ...G.fresh(), coins: 2000 };
+    expect(G.wealth(s) - G.wealth(G.buyAsset(s, 1))).toBe(80); // grządka za 160
+    expect(G.wealth(s) - G.wealth(G.buyGear(s, 0))).toBe(60); // różdżka za 60
+    expect(G.wealth(s) - G.wealth(G.train(s, 'w'))).toBe(24);
+  });
+
+  it('ranking, rekord i pieczęcie liczą się od sumy, a ceny zależne od renomy tylko od czynów', () => {
+    const rich: GameState = { ...G.fresh(), renoma: 1000, coins: 40000, sat: 40 };
+    const poor: GameState = { ...rich, coins: 0 };
+    expect(G.renomaTotal(rich)).toBe(3000);
+    expect(G.ranking(rich).find((r) => r.me)!.renoma).toBe(3000);
+    expect(G.bribeCost(rich)).toBe(G.bribeCost(poor));
+    expect(G.cleanseCost(rich)).toBe(G.cleanseCost(poor));
+    let end: GameState = { ...rich, day: 20 };
+    end = G.endDay(end, always(0.5));
+    expect(end.earned).toBe(G.sealsFor(3000));
+    expect(end.best).toBe(3000);
+    expect(end.track.r[19]).toBe(3000);
+  });
+
+  it('nieodebrane zbiory i skrytka liczą się na koniec semestru bez odbierania', () => {
+    const a = G.endDay({ ...G.fresh(), day: 20, renoma: 500, pending: 2000, vault: 1000 }, always(0.5));
+    const b = G.endDay({ ...G.fresh(), day: 20, renoma: 500, coins: 3030 }, always(0.5));
+    expect(a.best).toBe(b.best);
+    expect(a.best).toBe(651);
   });
 });
 
@@ -576,7 +647,7 @@ describe('wydarzenia dnia', () => {
 
 describe('porównanie z poprzednim semestrem', () => {
   it('koniec dnia zapisuje moc i renomę, a nowy semestr przenosi je jako punkt odniesienia', () => {
-    let s: GameState = { ...G.fresh(), renoma: 50 };
+    let s: GameState = { ...G.fresh(), renoma: 50, coins: 0 };
     s = G.endDay(s, always(0.5));
     expect(s.track).toEqual({ p: [6], r: [50] });
     expect(comparison(s)).toBeNull(); // w pierwszym semestrze nie ma z czym porównać
@@ -589,7 +660,8 @@ describe('porównanie z poprzednim semestrem', () => {
     expect(next.track).toEqual({ p: [], r: [] });
     const c = comparison(next)!;
     expect(c.text).toContain('Semestr temu na koniec dnia 1: moc 6, renoma 50.');
-    expect(c.text).toContain('Teraz: moc 6 (+0), renoma 0 (-50).');
+    // nowy semestr zaczyna z 30 dukatami, czyli z 1 punktem renomy za majątek
+    expect(c.text).toContain('Teraz: moc 6 (+0), renoma 1 (-49).');
     expect(c.ahead).toBe(false);
     expect(comparison({ ...next, renoma: 80 })!.ahead).toBe(true);
   });
@@ -602,7 +674,8 @@ describe('semestr', () => {
     expect(s.over).toBe(true);
     expect(s.earned).toBe(10);
     const next = G.newSemester(s);
-    expect(next).toMatchObject({ sem: 2, seals: 10, best: 4000, day: 1, coins: 30, w: 8, renoma: 0 });
+    // rekord to renoma za czyny (4000) plus za majątek (999 dukatów to 49 punktów)
+    expect(next).toMatchObject({ sem: 2, seals: 10, best: 4049, day: 1, coins: 30, w: 8, renoma: 0 });
     expect(G.mult(next)).toBeCloseTo(1.3);
     expect(next.house).toBeNull(); // dom wybiera się od nowa
     expect(next.lessons).toBe(0);

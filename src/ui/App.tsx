@@ -125,7 +125,7 @@ function Header({ s, locked, onEndDay }: { s: GameState; locked: boolean; onEndD
           <div class="chips">
             <Chip label="Dukaty" value={s.coins} tone="gold" />
             <Chip label="Przesycenie" value={`${s.sat}%`} tone="rose" />
-            <Chip label="Renoma" value={s.renoma} />
+            <Chip label="Renoma" value={G.renomaTotal(s)} />
           </div>
         </div>
       </div>
@@ -183,7 +183,8 @@ function Notices({
         <section class="panel is-gold">
           <h2 class="panel-title gold">Koniec semestru</h2>
           <p>
-            Kończysz semestr z renomą {s.renoma} na {pl}. miejscu w roczniku.
+            Kończysz semestr z renomą {G.renomaTotal(s)} na {pl}. miejscu w roczniku, w tym {G.wealthRenoma(s)} za
+            majątek.
           </p>
           <p class="soft">
             Dziekan przybija {s.earned} pieczęci (razem {s.seals + s.earned}). Każda daje na stałe +3% dukatów i nauki.

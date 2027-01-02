@@ -27,6 +27,7 @@ import {
   TUTOR_SALE,
   VAULT_FEE,
   VAULT_MIN,
+  WEALTH_PER_RENOMA,
   type AssetDef,
   type HouseDef,
 } from './data';
@@ -208,6 +209,28 @@ export const dailyIncome = (s: GameState) =>
 export const tierSem = (tier: number) => (tier >= 6 ? 3 : tier >= 5 ? 2 : 1);
 
 export const bribeCost = (s: GameState) => 10 + Math.round(s.renoma * 0.6);
+/** Ile dukatów dałaby sprzedaż wszystkich chowańców i upraw, sztuka po sztuce. */
+export function assetsValue(s: GameState): number {
+  let total = 0;
+  for (const a of ASSETS) {
+    for (let k = 0; k < s.own[a.key]; k++) total += Math.round(a.price * Math.pow(1.15, k) * 0.5);
+  }
+  return total;
+}
+
+/**
+ * Majątek: sakiewka, skrytka, nieodebrane zbiory i wartość odsprzedaży chowańców.
+ * Chowańce liczą się same, więc ostatniego dnia nie trzeba ich wyprzedawać.
+ */
+export const wealth = (s: GameState) => s.coins + s.vault + s.pending + assetsValue(s);
+/** Renoma za majątek: 1 punkt za każde 20 dukatów. */
+export const wealthRenoma = (s: GameState) => Math.floor(wealth(s) / WEALTH_PER_RENOMA);
+/**
+ * Renoma, która liczy się w rankingu i do pieczęci: za czyny (`s.renoma`) plus za majątek.
+ * Ceny zależne od renomy (łapówka, ziółka) i ochrona pierwszorocznych patrzą tylko na czyny.
+ */
+export const renomaTotal = (s: GameState) => s.renoma + wealthRenoma(s);
+
 /** Cena zbicia przesycenia do zera: zależy od tego, ile go jest, i rośnie z renomą. */
 export const cleanseCost = (s: GameState) => Math.max(1, Math.round(s.sat * (0.75 + s.renoma / 400)));
 export const elixirPrice = (s: GameState, i: number) =>
@@ -219,7 +242,7 @@ export const sealsFor = (renoma: number) => Math.floor(Math.sqrt(renoma / 40));
 export function ranking(s: GameState): { name: string; renoma: number; me: boolean }[] {
   return s.rivals
     .map((r) => ({ name: r.name, renoma: r.renoma, me: false }))
-    .concat([{ name: 'Ty', renoma: s.renoma, me: true }])
+    .concat([{ name: 'Ty', renoma: renomaTotal(s), me: true }])
     .sort((a, b) => b.renoma - a.renoma);
 }
 
@@ -512,16 +535,18 @@ export function endDay(s: GameState, rng: Rng): GameState {
   if (s.over) return s;
   const track: Track = { p: [...s.track.p], r: [...s.track.r] };
   track.p[s.day - 1] = power(s);
-  track.r[s.day - 1] = s.renoma;
+  track.r[s.day - 1] = renomaTotal(s);
   const rivals = s.rivals.map((r) => ({
     ...r,
     renoma: Math.round(r.renoma + r.rate * (1 + s.day * 0.45) * (0.6 + rng() * 0.8)),
   }));
   if (s.day >= DAYS) {
+    // Wynik semestru to renoma za czyny plus za majątek; od niego zależą rekord i pieczęcie.
+    const total = renomaTotal(s);
     return put(
       s,
-      { over: true, detention: false, rivals, track, event: null, best: Math.max(s.best, s.renoma), earned: sealsFor(s.renoma) },
-      `Koniec semestru. Wynik: ${s.renoma} renomy.`,
+      { over: true, detention: false, rivals, track, event: null, best: Math.max(s.best, total), earned: sealsFor(total) },
+      `Koniec semestru. Wynik: ${total} renomy.`,
       null,
     );
   }

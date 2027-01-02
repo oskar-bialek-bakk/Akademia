@@ -43,7 +43,10 @@ import {
   canDeposit,
   cleanseCost,
   harvestTomorrow,
+  renomaTotal,
   vaultFee,
+  wealth,
+  wealthRenoma,
   nextSlot,
   owned,
   payoutsLeft,
@@ -306,9 +309,10 @@ export const assetRows = (s: GameState) => {
       name: a.name,
       info: `+${assetIncome(s, a)} duk. dziennie · masz ${has}`,
       payback,
-      paybackText: `Zwrot po ${decimal(payback)} dnia · do końca semestru ${days(left)}`,
-      /** Sam dochód nie zdąży pokryć ceny przed końcem semestru. */
-      late: payback > left,
+      // Połowa ceny zostaje w majątku jako wartość odsprzedaży, więc dla renomy zakup zwraca się dwa razy szybciej.
+      paybackText: `Zwrot po ${decimal(payback)} dnia, z odsprzedażą po ${decimal(payback / 2)} · do końca ${days(left)}`,
+      /** Nawet z wartością odsprzedaży zakup nie zdąży się zwrócić przed końcem semestru. */
+      late: payback / 2 > left,
       best: payback === bestPayback && paybacks.indexOf(bestPayback) === i,
       buyText: `Kup za ${assetPrice(s, a)}`,
       buyDisabled: !canBuyAsset(s, i),
@@ -405,8 +409,8 @@ export function comparison(s: GameState): Comparison | null {
   return {
     text:
       `Semestr temu na koniec dnia ${day}: moc ${prevPower}, renoma ${prevRenoma}. ` +
-      `Teraz: moc ${p} (${signed(p - prevPower)}), renoma ${s.renoma} (${signed(s.renoma - prevRenoma)}).`,
-    ahead: s.renoma >= prevRenoma,
+      `Teraz: moc ${p} (${signed(p - prevPower)}), renoma ${renomaTotal(s)} (${signed(renomaTotal(s) - prevRenoma)}).`,
+    ahead: renomaTotal(s) >= prevRenoma,
   };
 }
 
@@ -423,9 +427,22 @@ export function harvest(s: GameState) {
     pending: s.pending,
     amountText: `${s.pending} duk.`,
     info: last
-      ? 'To ostatni dzień semestru: nieodebrane zbiory przepadną.'
+      ? 'Ostatni dzień semestru: zbiory liczą się do renomy także bez odbioru.'
       : `Nieodebrane rosną o ${pct}% dziennie. Jutro będzie tu ${harvestTomorrow(s)} duk.`,
     last,
     disabled: s.pending <= 0,
+  };
+}
+
+/** Z czego składa się renoma: czyny i majątek, z rozbiciem majątku na części. */
+export function renomaBreakdown(s: GameState) {
+  return {
+    total: renomaTotal(s),
+    deeds: s.renoma,
+    fromWealth: wealthRenoma(s),
+    wealth: wealth(s),
+    text:
+      `${s.renoma} za czyny + ${wealthRenoma(s)} za majątek ` +
+      `(${wealth(s)} duk.: sakiewka, skrytka, zbiory i wartość odsprzedaży chowańców; 1 punkt za 20 duk.)`,
   };
 }
